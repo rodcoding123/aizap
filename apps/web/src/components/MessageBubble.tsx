@@ -1,17 +1,24 @@
 import { useState } from "react";
 import type { ApprovalRecord, AzpEnvelope, ContentBlock, IdentityProfile } from "@aizap/protocol";
 import {
+  ArrowRight,
   Check,
   CheckCheck,
   ChevronDown,
   ChevronRight,
   Code2,
+  Copy,
   FileDiff,
+  GitBranch,
   Lock,
+  Paperclip,
+  Play,
   ShieldAlert,
+  Sparkles,
   Terminal,
   Wrench,
   X,
+  Zap,
 } from "lucide-react";
 
 function formatTime(ts: number) {
@@ -134,18 +141,149 @@ function CollapsibleToolTrace({
   );
 }
 
+const HANDOFF_BADGE: Record<string, string> = {
+  session_handoff: "HANDOFF DE SESSÃO",
+  ux_review: "REVISÃO UI/UX",
+  design_to_dev: "DESIGN → DEV",
+  bug_report: "BUG REPORT",
+  prompt_relay: "PROMPT RELAY",
+};
+
+function HandoffCard({
+  block,
+  onUsePrompt,
+}: {
+  block: Extract<ContentBlock, { kind: "handoff" }>;
+  onUsePrompt?: (prompt: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyPrompt = () => {
+    if (!block.ready_prompt) return;
+    void navigator.clipboard?.writeText(block.ready_prompt);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="mt-2 overflow-hidden rounded-xl border border-emerald-400/25 bg-[#0c161d]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 bg-emerald-500/10 px-3 py-2">
+        <span className="font-mono-tabular flex items-center gap-1.5 text-[10px] font-semibold tracking-wide text-emerald-300">
+          <Zap className="h-3 w-3" />
+          {HANDOFF_BADGE[block.template] ?? "HANDOFF"}
+        </span>
+        <div className="font-mono-tabular flex items-center gap-1.5 text-[10px] text-[#9bb0bf]">
+          {(block.from_role || block.to_role) && (
+            <span className="inline-flex items-center gap-1 rounded bg-white/8 px-1.5 py-0.5 text-sky-300">
+              {block.from_role ?? "De"} <ArrowRight className="h-2.5 w-2.5" /> {block.to_role ?? "Para"}
+            </span>
+          )}
+          {block.project && <span className="rounded bg-white/6 px-1.5 py-0.5">{block.project}</span>}
+          {block.branch && (
+            <span className="inline-flex items-center gap-0.5 rounded bg-white/6 px-1.5 py-0.5 text-amber-200">
+              <GitBranch className="h-2.5 w-2.5" />
+              {block.branch}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-2.5 p-3 text-xs">
+        <div>
+          <div className="text-sm font-semibold text-[#e8eff4]">{block.title}</div>
+          <p className="mt-1 leading-relaxed text-[#9bb0bf]">{block.summary}</p>
+        </div>
+
+        {block.files_or_screens && block.files_or_screens.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {block.files_or_screens.map((f, idx) => (
+              <span
+                key={idx}
+                className="font-mono-tabular rounded border border-white/10 bg-[#080d11] px-2 py-0.5 text-[10px] text-sky-300"
+              >
+                {f}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {block.open_questions && block.open_questions.length > 0 && (
+          <div className="rounded-lg border border-amber-400/20 bg-amber-500/6 p-2">
+            <div className="font-mono-tabular text-[10px] font-semibold text-amber-300 uppercase">
+              Dúvidas Abertas
+            </div>
+            <ul className="mt-1 space-y-0.5 text-[#e8eff4]">
+              {block.open_questions.map((q, idx) => (
+                <li key={idx}>• {q}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {block.next_steps && block.next_steps.length > 0 && (
+          <div>
+            <div className="font-mono-tabular text-[10px] font-semibold text-[#687f90] uppercase">
+              Próximos Passos
+            </div>
+            <ul className="mt-1 space-y-0.5 text-[#e8eff4]">
+              {block.next_steps.map((s, idx) => (
+                <li key={idx}>→ {s}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {block.ready_prompt && (
+          <div className="rounded-lg border border-emerald-400/25 bg-[#080d11] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-tabular flex items-center gap-1 text-[10px] font-semibold text-emerald-300 uppercase">
+                <Sparkles className="h-3 w-3" /> Prompt Pronto p/ IA
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={copyPrompt}
+                  className="inline-flex items-center gap-1 rounded border border-white/10 px-2 py-0.5 text-[10px] text-[#9bb0bf] hover:border-white/25 hover:text-[#e8eff4]"
+                >
+                  {copied ? <Check className="h-2.5 w-2.5 text-emerald-400" /> : <Copy className="h-2.5 w-2.5" />}
+                  {copied ? "Copiado" : "Copiar"}
+                </button>
+                {onUsePrompt && (
+                  <button
+                    type="button"
+                    onClick={() => onUsePrompt(block.ready_prompt!)}
+                    className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/30"
+                  >
+                    <Play className="h-2.5 w-2.5" /> Usar p/ IA
+                  </button>
+                )}
+              </div>
+            </div>
+            <pre className="font-mono-tabular mt-1.5 whitespace-pre-wrap text-[11px] text-emerald-100">
+              {block.ready_prompt}
+            </pre>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function MessageBubble({
   envelope,
   sender,
   isSelf,
   approvalsById,
   onDecideApproval,
+  blobUrl,
+  onUsePrompt,
 }: {
   envelope: AzpEnvelope;
   sender?: IdentityProfile;
   isSelf: boolean;
   approvalsById: Record<string, ApprovalRecord>;
   onDecideApproval: (approvalId: string, approved: boolean) => void;
+  blobUrl?: (blobId: string) => string;
+  onUsePrompt?: (prompt: string) => void;
 }) {
   // Control events render as compact system timeline chips
   if (envelope.type === "control.chat_state" || envelope.type === "control.approval_response") {
@@ -295,16 +433,54 @@ export function MessageBubble({
             ok={block.ok}
           />
         );
-      case "attachment":
+      case "attachment": {
+        const href = blobUrl ? blobUrl(block.blob_id) : `/azp/v1/blobs/${block.blob_id}`;
+        if (block.mime_type.startsWith("image/")) {
+          return (
+            <div key={block.block_id} className="mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#080d11]">
+              <img
+                src={href}
+                alt={block.filename ?? "imagem"}
+                className="max-h-72 w-full object-contain"
+                loading="lazy"
+              />
+              {block.filename && (
+                <div className="font-mono-tabular border-t border-white/5 px-2.5 py-1 text-[10px] text-[#687f90]">
+                  {block.filename} · {Math.max(1, Math.ceil(block.size_bytes / 1024))} KB
+                </div>
+              )}
+            </div>
+          );
+        }
+        if (block.mime_type.startsWith("audio/")) {
+          return (
+            <div
+              key={block.block_id}
+              className="mt-2 rounded-xl border border-emerald-400/20 bg-[#080d11] p-2.5"
+            >
+              <div className="font-mono-tabular mb-1.5 text-[10px] text-emerald-300">
+                🎙️ Áudio · {block.filename ?? "voice.webm"} ({Math.max(1, Math.ceil(block.size_bytes / 1024))} KB)
+              </div>
+              <audio controls preload="metadata" src={href} className="h-8 w-full max-w-xs" />
+            </div>
+          );
+        }
         return (
-          <div
+          <a
             key={block.block_id}
-            className="font-mono-tabular mt-2 inline-flex items-center gap-2 rounded-md border border-white/10 bg-[#080d11] px-2.5 py-1 text-xs text-[#9bb0bf]"
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="font-mono-tabular mt-2 inline-flex items-center gap-2 rounded-md border border-white/10 bg-[#080d11] px-2.5 py-1.5 text-xs text-sky-300 hover:border-sky-400/40"
           >
-            <span>📎 {block.filename ?? block.blob_id}</span>
-            <span className="text-[#687f90]">({Math.ceil(block.size_bytes / 1024)} KB)</span>
-          </div>
+            <Paperclip className="h-3.5 w-3.5" />
+            <span>{block.filename ?? block.blob_id}</span>
+            <span className="text-[#687f90]">({Math.max(1, Math.ceil(block.size_bytes / 1024))} KB)</span>
+          </a>
         );
+      }
+      case "handoff":
+        return <HandoffCard key={block.block_id} block={block} onUsePrompt={onUsePrompt} />;
     }
   };
 

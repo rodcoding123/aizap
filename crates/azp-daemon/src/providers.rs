@@ -1,16 +1,31 @@
 use crate::DaemonConfig;
 use anyhow::{anyhow, bail, Result};
-use azp_protocol::{AdapterKind, ContentBlock, IdentityProfile, PermissionMode};
+use azp_protocol::{AdapterKind, ContentBlock, IdentityProfile, PermissionMode, WsClientFrame};
 use serde_json::{json, Value};
+use std::process::Stdio;
 use std::time::Instant;
+use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
+use tokio::sync::mpsc;
 use ulid::Ulid;
 
 pub struct ProviderResult {
     pub raw_text: String,
     pub model: Option<String>,
     pub cost_usd: Option<f64>,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+    pub latency_ms: Option<u64>,
+    pub session_id: Option<String>,
+    pub extra_blocks: Vec<ContentBlock>,
     pub tool_trace: Option<ContentBlock>,
+}
+
+pub struct TurnContext<'a> {
+    pub chat_id: &'a str,
+    pub stream_id: &'a str,
+    pub existing_session_id: Option<&'a str>,
+    pub stream_tx: mpsc::Sender<WsClientFrame>,
 }
 
 pub async fn execute_agent_turn(
@@ -18,6 +33,7 @@ pub async fn execute_agent_turn(
     profile: &IdentityProfile,
     prompt: &str,
     config: &DaemonConfig,
+    ctx: &TurnContext<'_>,
 ) -> Result<ProviderResult> {
     let runtime = profile
         .runtime
@@ -35,7 +51,7 @@ pub async fn execute_agent_turn(
     }
 
     match runtime.adapter {
-        AdapterKind::CliDaemon => run_cli_adapter(profile, prompt, config).await,
+        AdapterKind::CliDaemon => run_cli_adapter(profile, prompt, config, ctx).await,
         AdapterKind::Api => run_api_adapter(http, profile, &provider, prompt, config).await,
         other => bail!("adapter {other:?} is not executed by azp-daemon"),
     }
@@ -54,9 +70,7 @@ fn run_demo_simulator(profile: &IdentityProfile, prompt: &str) -> ProviderResult
                 "Aprovação confirmada! Executei a verificação solicitada como @{handle} e todos os checks passaram no workspace. [AZP_DONE]"
             )
         } else {
-            format!(
-                "Entendido — ação cancelada conforme sua rejeição. Nenhuma alteração foi feita no workspace. [AZP_DONE]"
-            )
+            "Entendido — ação cancelada conforme sua rejeição. Nenhuma alteração foi feita no workspace. [AZP_DONE]".to_string()
         }
     } else if trigger_section.to_ascii_lowercase().contains("aprova") {
         format!(
@@ -72,6 +86,11 @@ fn run_demo_simulator(profile: &IdentityProfile, prompt: &str) -> ProviderResult
         raw_text: reply,
         model: profile.model.clone().or_else(|| Some("azp-demo-sim".into())),
         cost_usd: Some(0.0),
+        tokens_in: Some(120),
+        tokens_out: Some(36),
+        latency_ms: Some(15),
+        session_id: None,
+        extra_blocks: Vec::new(),
         tool_trace: Some(ContentBlock::ToolTrace {
             block_id: format!("blk_{}", Ulid::new()),
             tool: "demo_sim".into(),
@@ -82,10 +101,141 @@ fn run_demo_simulator(profile: &IdentityProfile, prompt: &str) -> ProviderResult
     }
 }
 
+/// Captures git working tree diff blocks (if `workspace` is a git repo) so code edits show up directly in bubbles!
+pub async fn capture_git_diff_blocks(workspace: Option<&str>, before_snapshot: &str) -> Vec<ContentBlock> {
+    let Some(cwd) = workspace else {
+        return Vec::new();
+    };
+    if !std::path::Path::new(cwd).join(".git").exists() {
+        return Vec::new();
+    }
+    let after = git_diff_text(cwd).await;
+    if after.trim().is_empty() || after == before_snapshot {
+        return Vec::new();
+    }
+    parse_unified_diff_blocks(&after, 4)
+}
+
+async fn git_diff_text(cwd: &str) -> String {
+    Command::new("git")
+        .args(["diff", "--no-color"])
+        .current_dir(cwd)
+        .output()
+        .await
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default()
+}
+
+pub fn parse_unified_diff_blocks(diff: &str, max_files: usize) -> Vec<ContentBlock> {
+    let mut blocks = Vec::new();
+    let mut current_path: Option<String> = None;
+    let mut current_lines: Vec<String> = Vec::new();
+
+    for line in diff.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            if let Some(p) = current_path.take() {
+                if !current_lines.is_empty() && blocks.len() < max_files {
+                    blocks.push(ContentBlock::diff(p, current_lines.join("\n")));
+                }
+                current_lines.clear();
+            }
+            let path = rest
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or("modified")
+                .trim_start_matches("b/")
+                .to_string();
+            current_path = Some(path);
+        } else if current_path.is_some() {
+            if current_lines.len() < 120 {
+                current_lines.push(line.to_string());
+            }
+        }
+    }
+    if let Some(p) = current_path {
+        if !current_lines.is_empty() && blocks.len() < max_files {
+            blocks.push(ContentBlock::diff(p, current_lines.join("\n")));
+        }
+    }
+    blocks
+}
+
+/// Parses a single JSON line emitted by `claude --output-format stream-json --verbose` or `codex exec --json`.
+#[derive(Debug, Default)]
+pub struct StreamLineParsed {
+    pub delta_text: Option<String>,
+    pub final_text: Option<String>,
+    pub session_id: Option<String>,
+    pub cost_usd: Option<f64>,
+    pub tokens_in: Option<u64>,
+    pub tokens_out: Option<u64>,
+}
+
+pub fn parse_cli_stream_json_line(line: &str) -> Option<StreamLineParsed> {
+    let v: Value = serde_json::from_str(line.trim()).ok()?;
+    let mut out = StreamLineParsed::default();
+
+    if let Some(sid) = v.get("session_id").or_else(|| v.get("thread_id")).and_then(|x| x.as_str()) {
+        if !sid.is_empty() {
+            out.session_id = Some(sid.to_string());
+        }
+    }
+    if let Some(cost) = v.get("total_cost_usd").and_then(|x| x.as_f64()) {
+        out.cost_usd = Some(cost);
+    }
+    if let Some(usage) = v.get("usage") {
+        out.tokens_in = usage.get("input_tokens").and_then(|x| x.as_u64());
+        out.tokens_out = usage.get("output_tokens").and_then(|x| x.as_u64());
+    }
+
+    match v.get("type").and_then(|t| t.as_str()).unwrap_or_default() {
+        "result" => {
+            if let Some(res) = v.get("result").and_then(|x| x.as_str()) {
+                out.final_text = Some(res.to_string());
+            }
+        }
+        "assistant" => {
+            if let Some(arr) = v.pointer("/message/content").and_then(|x| x.as_array()) {
+                let mut text_parts = Vec::new();
+                for item in arr {
+                    if item.get("type").and_then(|t| t.as_str()) == Some("text") {
+                        if let Some(t) = item.get("text").and_then(|x| x.as_str()) {
+                            text_parts.push(t);
+                        }
+                    }
+                }
+                if !text_parts.is_empty() {
+                    out.delta_text = Some(text_parts.join("\n"));
+                }
+            }
+        }
+        "content_block_delta" => {
+            if let Some(t) = v.pointer("/delta/text").and_then(|x| x.as_str()) {
+                out.delta_text = Some(t.to_string());
+            }
+        }
+        // Codex JSONL events
+        "item.completed" | "agent_message" => {
+            if let Some(t) = v
+                .pointer("/item/text")
+                .or_else(|| v.get("text"))
+                .and_then(|x| x.as_str())
+            {
+                out.delta_text = Some(t.to_string());
+            }
+        }
+        _ => {}
+    }
+
+    Some(out)
+}
+
 async fn run_cli_adapter(
     profile: &IdentityProfile,
     prompt: &str,
     config: &DaemonConfig,
+    ctx: &TurnContext<'_>,
 ) -> Result<ProviderResult> {
     let runtime = profile.runtime.as_ref().unwrap();
     let cmd_name = runtime
@@ -99,13 +249,22 @@ async fn run_cli_adapter(
         .as_deref()
         .or(config.default_workspace.as_deref());
 
+    let before_diff = match workspace {
+        Some(cwd) if std::path::Path::new(cwd).join(".git").exists() => git_diff_text(cwd).await,
+        _ => String::new(),
+    };
+
     let started = Instant::now();
-    let mut cmd = if cfg!(windows) && (cmd_name == "codex" || cmd_name.ends_with(".ps1")) {
+    let is_claude = cmd_name == "claude";
+    let is_codex = cmd_name == "codex";
+
+    let mut cmd = if cfg!(windows) && (is_codex || cmd_name.ends_with(".ps1")) {
         let mut c = Command::new("pwsh");
         c.arg("-NoProfile").arg("-Command");
-        let full = match cmd_name {
-            "codex" => format!("codex exec {}", shell_quote_pwsh(prompt)),
-            other => format!("{other} {}", shell_quote_pwsh(prompt)),
+        let full = if is_codex {
+            format!("codex exec --json {}", shell_quote_pwsh(prompt))
+        } else {
+            format!("{cmd_name} {}", shell_quote_pwsh(prompt))
         };
         c.arg(full);
         c
@@ -113,21 +272,22 @@ async fn run_cli_adapter(
         let mut c = Command::new(cmd_name);
         if !runtime.args.is_empty() {
             c.args(&runtime.args).arg(prompt);
-        } else {
-            match cmd_name {
-                "claude" => {
-                    c.arg("-p").arg(prompt).arg("--output-format").arg("text");
-                    if runtime.permission_mode == PermissionMode::ReadOnly {
-                        c.arg("--permission-mode").arg("plan");
-                    }
-                }
-                "codex" => {
-                    c.arg("exec").arg(prompt);
-                }
-                _ => {
-                    c.arg(prompt);
-                }
+        } else if is_claude {
+            c.arg("-p")
+                .arg(prompt)
+                .arg("--output-format")
+                .arg("stream-json")
+                .arg("--verbose");
+            if let Some(sid) = ctx.existing_session_id {
+                c.arg("--resume").arg(sid);
             }
+            if runtime.permission_mode == PermissionMode::ReadOnly {
+                c.arg("--permission-mode").arg("plan");
+            }
+        } else if is_codex {
+            c.arg("exec").arg("--json").arg(prompt);
+        } else {
+            c.arg(prompt);
         }
         c
     };
@@ -137,28 +297,108 @@ async fn run_cli_adapter(
             cmd.current_dir(cwd);
         }
     }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
 
-    let output = tokio::time::timeout(std::time::Duration::from_secs(180), cmd.output())
+    let mut child = cmd.spawn().map_err(|e| anyhow!("failed to spawn '{cmd_name}': {e}"))?;
+    let stdout = child.stdout.take().ok_or_else(|| anyhow!("failed to capture stdout"))?;
+    let mut reader = BufReader::new(stdout).lines();
+
+    let mut plain_lines: Vec<String> = Vec::new();
+    let mut streamed_chunks: Vec<String> = Vec::new();
+    let mut final_result_text: Option<String> = None;
+    let mut session_id: Option<String> = None;
+    let mut cost_usd: Option<f64> = None;
+    let mut tokens_in: Option<u64> = None;
+    let mut tokens_out: Option<u64> = None;
+
+    let read_fut = async {
+        while let Ok(Some(line)) = reader.next_line().await {
+            if let Some(parsed) = parse_cli_stream_json_line(&line) {
+                if parsed.session_id.is_some() {
+                    session_id = parsed.session_id;
+                }
+                if parsed.cost_usd.is_some() {
+                    cost_usd = parsed.cost_usd;
+                }
+                if parsed.tokens_in.is_some() {
+                    tokens_in = parsed.tokens_in;
+                }
+                if parsed.tokens_out.is_some() {
+                    tokens_out = parsed.tokens_out;
+                }
+                if let Some(delta) = parsed.delta_text {
+                    if !delta.is_empty() {
+                        streamed_chunks.push(delta.clone());
+                        let _ = ctx
+                            .stream_tx
+                            .send(WsClientFrame::Stream {
+                                chat_id: ctx.chat_id.to_string(),
+                                stream_id: ctx.stream_id.to_string(),
+                                delta,
+                                done: false,
+                            })
+                            .await;
+                    }
+                }
+                if let Some(fin) = parsed.final_text {
+                    final_result_text = Some(fin);
+                }
+            } else if !line.trim().is_empty() {
+                plain_lines.push(line);
+            }
+        }
+    };
+
+    if tokio::time::timeout(std::time::Duration::from_secs(180), read_fut)
         .await
-        .map_err(|_| anyhow!("CLI '{cmd_name}' timed out after 180s"))??;
+        .is_err()
+    {
+        let _ = child.kill().await;
+        bail!("CLI '{cmd_name}' timed out after 180s");
+    }
 
+    let output = child.wait_with_output().await?;
     let elapsed = started.elapsed().as_millis() as u64;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
 
-    if !output.status.success() && stdout.is_empty() {
+    let raw_text = final_result_text
+        .or_else(|| {
+            if !streamed_chunks.is_empty() {
+                Some(streamed_chunks.join("\n"))
+            } else if !plain_lines.is_empty() {
+                Some(plain_lines.join("\n"))
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
+
+    if !output.status.success() && raw_text.is_empty() {
         bail!("CLI '{cmd_name}' exited with {}: {stderr}", output.status);
     }
 
-    let text = if stdout.is_empty() { stderr } else { stdout };
+    let extra_blocks = capture_git_diff_blocks(workspace, &before_diff).await;
+    let resume_note = if ctx.existing_session_id.is_some() {
+        " · sessão retomada"
+    } else if session_id.is_some() {
+        " · sessão salva"
+    } else {
+        ""
+    };
+
     Ok(ProviderResult {
-        raw_text: text,
+        raw_text: if raw_text.is_empty() { stderr } else { raw_text },
         model: profile.model.clone(),
-        cost_usd: None,
+        cost_usd,
+        tokens_in,
+        tokens_out,
+        latency_ms: Some(elapsed),
+        session_id,
+        extra_blocks,
         tool_trace: Some(ContentBlock::ToolTrace {
             block_id: format!("blk_{}", Ulid::new()),
             tool: format!("cli:{cmd_name}"),
-            summary: format!("Executado em {}ms (exit={})", elapsed, output.status),
+            summary: format!("Executado em {}ms (exit={}){resume_note}", elapsed, output.status),
             duration_ms: Some(elapsed),
             ok: output.status.success(),
         }),
@@ -205,11 +445,17 @@ async fn run_api_adapter(
                 .as_str()
                 .unwrap_or_default()
                 .to_string();
+            let elapsed = started.elapsed().as_millis() as u64;
             Ok(ProviderResult {
                 raw_text: text,
                 model: Some(model),
                 cost_usd: None,
-                tool_trace: Some(trace_block("api:anthropic", started)),
+                tokens_in: resp.pointer("/usage/input_tokens").and_then(|v| v.as_u64()),
+                tokens_out: resp.pointer("/usage/output_tokens").and_then(|v| v.as_u64()),
+                latency_ms: Some(elapsed),
+                session_id: None,
+                extra_blocks: Vec::new(),
+                tool_trace: Some(trace_block("api:anthropic", elapsed)),
             })
         }
         "google" | "gemini" => {
@@ -238,11 +484,21 @@ async fn run_api_adapter(
                 .as_str()
                 .unwrap_or_default()
                 .to_string();
+            let elapsed = started.elapsed().as_millis() as u64;
             Ok(ProviderResult {
                 raw_text: text,
                 model: Some(model),
                 cost_usd: None,
-                tool_trace: Some(trace_block("api:gemini", started)),
+                tokens_in: resp
+                    .pointer("/usageMetadata/promptTokenCount")
+                    .and_then(|v| v.as_u64()),
+                tokens_out: resp
+                    .pointer("/usageMetadata/candidatesTokenCount")
+                    .and_then(|v| v.as_u64()),
+                latency_ms: Some(elapsed),
+                session_id: None,
+                extra_blocks: Vec::new(),
+                tool_trace: Some(trace_block("api:gemini", elapsed)),
             })
         }
         "openai" | "codex" | "xai" | "grok" | "ollama" | "openai-compatible" => {
@@ -292,19 +548,26 @@ async fn run_api_adapter(
                 .as_str()
                 .unwrap_or_default()
                 .to_string();
+            let elapsed = started.elapsed().as_millis() as u64;
             Ok(ProviderResult {
                 raw_text: text,
                 model: Some(model),
                 cost_usd: if key_optional { Some(0.0) } else { None },
-                tool_trace: Some(trace_block(&format!("api:{provider}"), started)),
+                tokens_in: resp.pointer("/usage/prompt_tokens").and_then(|v| v.as_u64()),
+                tokens_out: resp
+                    .pointer("/usage/completion_tokens")
+                    .and_then(|v| v.as_u64()),
+                latency_ms: Some(elapsed),
+                session_id: None,
+                extra_blocks: Vec::new(),
+                tool_trace: Some(trace_block(&format!("api:{provider}"), elapsed)),
             })
         }
         other => bail!("unsupported API provider '{other}'"),
     }
 }
 
-fn trace_block(tool: &str, started: Instant) -> ContentBlock {
-    let elapsed = started.elapsed().as_millis() as u64;
+fn trace_block(tool: &str, elapsed: u64) -> ContentBlock {
     ContentBlock::ToolTrace {
         block_id: format!("blk_{}", Ulid::new()),
         tool: tool.to_string(),

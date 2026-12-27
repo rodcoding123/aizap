@@ -4,6 +4,7 @@ import type {
   Chat,
   ChatGuardrails,
   ContentBlock,
+  HandoffTemplate,
   IdentityKind,
   IdentityProfile,
   PresenceState,
@@ -27,6 +28,7 @@ export interface WebSocketLike {
 export interface AizapClientOptions {
   hubUrl: string;
   aid?: string;
+  authToken?: string | null;
   clientName?: string;
   presence?: PresenceStatus;
   webSocketFactory?: (url: string, protocols?: string[]) => WebSocketLike;
@@ -36,6 +38,7 @@ export class AizapClient {
   readonly hubHttp: string;
   readonly hubWs: string;
   private readonly aid?: string;
+  private authToken: string | null;
   private readonly clientName: string;
   private readonly initialPresence: PresenceStatus;
   private readonly wsFactory: (url: string, protocols?: string[]) => WebSocketLike;
@@ -50,11 +53,25 @@ export class AizapClient {
     this.hubHttp = opts.hubUrl.replace(/\/+$/, "");
     this.hubWs = this.hubHttp.replace(/^http/i, "ws") + "/azp/v1/ws";
     this.aid = opts.aid;
+    this.authToken = opts.authToken ?? null;
     this.clientName = opts.clientName ?? "@aizap/client-core";
     this.initialPresence = opts.presence ?? "online";
     this.wsFactory =
       opts.webSocketFactory ??
       ((url, protocols) => new WebSocket(url, protocols) as unknown as WebSocketLike);
+  }
+
+  setAuthToken(token: string | null) {
+    this.authToken = token && token.trim() ? token.trim() : null;
+  }
+
+  getAuthToken(): string | null {
+    return this.authToken;
+  }
+
+  blobUrl(blobId: string): string {
+    const base = `${this.hubHttp}/azp/v1/blobs/${encodeURIComponent(blobId)}`;
+    return this.authToken ? `${base}?token=${encodeURIComponent(this.authToken)}` : base;
   }
 
   get connectionState(): ConnectionState {
@@ -80,7 +97,10 @@ export class AizapClient {
     this.stopped = false;
     if (this.ws && this.state !== "disconnected") return;
     this.setState("connecting");
-    const socket = this.wsFactory(this.hubWs, ["azp.v0.1+json"]);
+    const wsTarget = this.authToken
+      ? `${this.hubWs}?token=${encodeURIComponent(this.authToken)}`
+      : this.hubWs;
+    const socket = this.wsFactory(wsTarget, ["azp.v0.1+json"]);
     this.ws = socket;
 
     const handleOpen = () => {
@@ -141,10 +161,14 @@ export class AizapClient {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const authHeader: Record<string, string> = this.authToken
+      ? { authorization: `Bearer ${this.authToken}` }
+      : {};
     const res = await fetch(`${this.hubHttp}${path}`, {
       ...init,
       headers: {
         "content-type": "application/json",
+        ...authHeader,
         ...(init?.headers ?? {}),
       },
     });
@@ -156,7 +180,13 @@ export class AizapClient {
   }
 
   health() {
-    return this.request<{ ok: boolean; azp: string; hub_domain: string; hub_did: string }>("/health");
+    return this.request<{
+      ok: boolean;
+      azp: string;
+      hub_domain: string;
+      hub_did: string;
+      auth_required?: boolean;
+    }>("/health");
   }
 
   listIdentities() {
@@ -315,5 +345,79 @@ export class AizapClient {
         body: JSON.stringify({ uri, display_name: displayName }),
       },
     );
+  }
+
+  uploadBlob(req: { filename?: string; mime_type: string; data_b64: string }) {
+    return this.request<{
+      blob: {
+        blob_id: string;
+        sha256: string;
+        filename?: string | null;
+        mime_type: string;
+        size_bytes: number;
+      };
+    }>("/azp/v1/blobs", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  }
+
+  transcribeAudio(req: { audio_b64: string; mime_type?: string; language?: string }) {
+    return this.request<{ transcript: string | null; engine: string; message?: string }>(
+      "/azp/v1/audio/transcribe",
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      },
+    );
+  }
+
+  listTemplates() {
+    return this.request<{
+      templates: Array<{
+        id: HandoffTemplate;
+        name: string;
+        default_from_role: string;
+        default_to_role: string;
+        description: string;
+      }>;
+    }>("/azp/v1/templates");
+  }
+
+  quickSend(req: {
+    from_aid: string;
+    to: string;
+    text?: string;
+    blocks?: ContentBlock[];
+    handoff?: {
+      template: HandoffTemplate;
+      title: string;
+      project?: string | null;
+      branch?: string | null;
+      from_role?: string | null;
+      to_role?: string | null;
+      summary: string;
+      files_or_screens?: string[];
+      decisions?: string[];
+      open_questions?: string[];
+      next_steps?: string[];
+      ready_prompt?: string | null;
+    };
+    expect_reply?: boolean;
+    max_hops?: number;
+  }) {
+    return this.request<{
+      ok: boolean;
+      status: "sent" | "ambiguous" | "not_found";
+      resolved?: { kind: string; display_name: string; aid?: string; phone?: string; chat_id?: string };
+      chat_id?: string;
+      created_dm?: boolean;
+      hub_seq?: number;
+      envelope_id?: string;
+      candidates?: Array<{ display_name: string; aid?: string; phone?: string }>;
+    }>("/azp/v1/quick-send", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
   }
 }

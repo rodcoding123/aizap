@@ -11,6 +11,17 @@ pub enum TaskStatus {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+pub enum HandoffTemplate {
+    #[default]
+    SessionHandoff,
+    UxReview,
+    DesignToDev,
+    BugReport,
+    PromptRelay,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum ApprovalRisk {
     Low,
     #[default]
@@ -86,6 +97,31 @@ pub enum ContentBlock {
         mime_type: String,
         size_bytes: u64,
         sha256: String,
+    },
+    Handoff {
+        block_id: String,
+        #[serde(default)]
+        template: HandoffTemplate,
+        title: String,
+        #[serde(default)]
+        project: Option<String>,
+        #[serde(default)]
+        branch: Option<String>,
+        #[serde(default)]
+        from_role: Option<String>,
+        #[serde(default)]
+        to_role: Option<String>,
+        summary: String,
+        #[serde(default)]
+        files_or_screens: Vec<String>,
+        #[serde(default)]
+        decisions: Vec<String>,
+        #[serde(default)]
+        open_questions: Vec<String>,
+        #[serde(default)]
+        next_steps: Vec<String>,
+        #[serde(default)]
+        ready_prompt: Option<String>,
     },
 }
 

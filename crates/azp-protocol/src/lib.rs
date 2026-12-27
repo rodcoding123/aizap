@@ -8,7 +8,7 @@ pub mod jcs;
 pub mod ws;
 
 pub use address::{Aid, ContactUri, Did, PhoneNumber};
-pub use blocks::{extract_mention_handles, ApprovalRisk, ContentBlock, TaskStatus};
+pub use blocks::{extract_mention_handles, ApprovalRisk, ContentBlock, HandoffTemplate, TaskStatus};
 pub use crypto::{verify_envelope, verify_envelope_with_pubkey, AgentKeypair};
 pub use envelope::{
     AuthSignature, AzpEnvelope, ContentMode, E2eeEnvelope, E2eeScheme, EnvelopeBuilder,

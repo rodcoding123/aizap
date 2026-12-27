@@ -112,6 +112,30 @@
         "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
       },
       "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "template", "title", "summary"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "handoff" },
+        "template": {
+          "type": "string",
+          "enum": ["session_handoff", "ux_review", "design_to_dev", "bug_report", "prompt_relay"]
+        },
+        "title": { "type": "string" },
+        "project": { "type": ["string", "null"] },
+        "branch": { "type": ["string", "null"] },
+        "from_role": { "type": ["string", "null"] },
+        "to_role": { "type": ["string", "null"] },
+        "summary": { "type": "string" },
+        "files_or_screens": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "decisions": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "open_questions": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "next_steps": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "ready_prompt": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
     }
   ]
 }

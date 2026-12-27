@@ -1,9 +1,11 @@
 pub mod federation;
+pub mod resolver;
 
 use anyhow::Result;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, StatusCode};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -40,6 +42,7 @@ pub struct HubState {
     pub managed_keys: Arc<RwLock<HashMap<String, AgentKeypair>>>,
     pub keys_file: Option<PathBuf>,
     pub federation: FederationHandle,
+    pub auth_token: Option<String>,
 }
 
 impl HubState {
@@ -74,9 +77,15 @@ impl HubState {
             managed_keys: Arc::new(RwLock::new(loaded)),
             keys_file,
             federation: FederationHandle::new(),
+            auth_token: None,
         };
         state.persist_keys().await?;
         Ok(state)
+    }
+
+    pub fn with_auth_token(mut self, token: Option<String>) -> Self {
+        self.auth_token = token.filter(|t| !t.trim().is_empty());
+        self
     }
 
     async fn persist_keys(&self) -> Result<()> {
@@ -291,9 +300,7 @@ pub fn build_app(state: HubState, web_dir: Option<PathBuf>) -> Router {
         .allow_methods(Any)
         .allow_headers(Any);
 
-    let api = Router::new()
-        .route("/health", get(health))
-        .route("/.well-known/aizap-hub.json", get(well_known))
+    let protected_api = Router::new()
         .route("/azp/v1/identities", get(list_identities).post(create_identity))
         .route("/azp/v1/identities/{aid}", get(get_identity).delete(delete_identity))
         .route("/azp/v1/phone/{phone}", get(resolve_phone))
@@ -310,12 +317,24 @@ pub fn build_app(state: HubState, web_dir: Option<PathBuf>) -> Router {
         .route("/azp/v1/search", get(search_messages))
         .route("/azp/v1/blobs", post(upload_blob))
         .route("/azp/v1/blobs/{blob_id}", get(download_blob))
-        .route("/azp/v1/federation/deliver", post(federation_deliver))
+        .route("/azp/v1/sessions/{aid}/{chat_id}", get(get_agent_session).put(upsert_agent_session))
+        .route("/azp/v1/audio/transcribe", post(transcribe_audio))
         .route("/azp/v1/federation/status", get(federation_status))
         .route("/azp/v1/contacts/import", post(import_contact_uri))
+        .route("/azp/v1/contacts/resolve", get(resolve_contact_query))
+        .route("/azp/v1/quick-send", post(handle_quick_send))
+        .route("/azp/v1/templates", get(list_handoff_templates))
         .route("/azp/v1/ws", get(ws_upgrade))
-        .with_state(state)
-        .layer(cors);
+        .route_layer(middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .with_state(state.clone());
+
+    let public_api = Router::new()
+        .route("/health", get(health))
+        .route("/.well-known/aizap-hub.json", get(well_known))
+        .route("/azp/v1/federation/deliver", post(federation_deliver))
+        .with_state(state);
+
+    let api = public_api.merge(protected_api).layer(cors);
 
     if let Some(dir) = web_dir {
         if dir.exists() {
@@ -324,6 +343,47 @@ pub fn build_app(state: HubState, web_dir: Option<PathBuf>) -> Router {
         }
     }
     api
+}
+
+async fn auth_middleware(
+    State(state): State<HubState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let Some(ref expected) = state.auth_token else {
+        return next.run(req).await;
+    };
+
+    if req.method() == axum::http::Method::OPTIONS {
+        return next.run(req).await;
+    }
+
+    let header_ok = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .is_some_and(|tok| tok == expected);
+
+    let query_ok = req
+        .uri()
+        .query()
+        .is_some_and(|q| {
+            q.split('&').any(|pair| {
+                pair.split_once('=')
+                    .is_some_and(|(k, v)| k == "token" && v == expected)
+            })
+        });
+
+    if header_ok || query_ok {
+        next.run(req).await
+    } else {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized", "auth_required": true })),
+        )
+            .into_response()
+    }
 }
 
 struct ApiError(StatusCode, String);
@@ -352,6 +412,7 @@ async fn health(State(state): State<HubState>) -> Json<Value> {
         "azp": AZP_VERSION,
         "hub_domain": state.router.hub_domain(),
         "hub_did": state.hub_keypair.did().as_str(),
+        "auth_required": state.auth_token.is_some(),
         "ts": Utc::now().timestamp_millis(),
     }))
 }
@@ -464,6 +525,151 @@ async fn import_contact_uri(
         StatusCode::CREATED,
         Json(json!({ "identity": profile, "contact_uri": parsed.to_uri() })),
     ))
+}
+
+#[derive(Debug, Deserialize)]
+struct ResolveContactQuery {
+    q: String,
+    #[serde(default)]
+    exclude_aid: Option<String>,
+}
+
+async fn resolve_contact_query(
+    State(state): State<HubState>,
+    Query(q): Query<ResolveContactQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let outcome = resolver::resolve_target(&state, &q.q, q.exclude_aid.as_deref())
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(serde_json::to_value(outcome).map_err(ApiError::internal)?))
+}
+
+#[derive(Debug, Deserialize)]
+struct QuickSendHandoffInput {
+    #[serde(default)]
+    template: azp_protocol::HandoffTemplate,
+    title: String,
+    #[serde(default)]
+    project: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
+    #[serde(default)]
+    from_role: Option<String>,
+    #[serde(default)]
+    to_role: Option<String>,
+    summary: String,
+    #[serde(default)]
+    files_or_screens: Vec<String>,
+    #[serde(default)]
+    decisions: Vec<String>,
+    #[serde(default)]
+    open_questions: Vec<String>,
+    #[serde(default)]
+    next_steps: Vec<String>,
+    #[serde(default)]
+    ready_prompt: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct QuickSendReq {
+    from_aid: String,
+    to: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    blocks: Vec<ContentBlock>,
+    #[serde(default)]
+    handoff: Option<QuickSendHandoffInput>,
+    #[serde(default = "default_true_val")]
+    expect_reply: bool,
+    #[serde(default = "default_quick_hops")]
+    max_hops: u32,
+}
+
+fn default_true_val() -> bool {
+    true
+}
+
+fn default_quick_hops() -> u32 {
+    8
+}
+
+async fn handle_quick_send(
+    State(state): State<HubState>,
+    Json(req): Json<QuickSendReq>,
+) -> Result<Json<Value>, ApiError> {
+    let mut blocks = req.blocks;
+    if let Some(h) = req.handoff {
+        blocks.push(ContentBlock::Handoff {
+            block_id: format!("blk_{}", Ulid::new()),
+            template: h.template,
+            title: h.title,
+            project: h.project,
+            branch: h.branch,
+            from_role: h.from_role,
+            to_role: h.to_role,
+            summary: h.summary,
+            files_or_screens: h.files_or_screens,
+            decisions: h.decisions,
+            open_questions: h.open_questions,
+            next_steps: h.next_steps,
+            ready_prompt: h.ready_prompt,
+        });
+    }
+    let resp = resolver::quick_send(
+        &state,
+        &req.from_aid,
+        &req.to,
+        &req.text,
+        blocks,
+        req.expect_reply,
+        req.max_hops,
+    )
+    .await
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(serde_json::to_value(resp).map_err(ApiError::internal)?))
+}
+
+async fn list_handoff_templates() -> Json<Value> {
+    Json(json!({
+        "templates": [
+            {
+                "id": "session_handoff",
+                "name": "Handoff de Sessão (Dev ↔ UI/UX)",
+                "default_from_role": "Dev",
+                "default_to_role": "UI/UX",
+                "description": "Transfere contexto completo de uma sessão de trabalho com resumo, arquivos/telas, decisões, dúvidas abertas e prompt pronto para a outra IA continuar."
+            },
+            {
+                "id": "ux_review",
+                "name": "Revisão de UI/UX",
+                "default_from_role": "Dev",
+                "default_to_role": "UI/UX",
+                "description": "Solicita revisão de telas implementadas, estados (loading/empty/error/mobile), espaçamentos e feedback visual."
+            },
+            {
+                "id": "design_to_dev",
+                "name": "Entrega Design → Dev",
+                "default_from_role": "UI/UX",
+                "default_to_role": "Dev",
+                "description": "Envia especificações de tela, tokens de cor/tipografia, interações e critérios de aceite prontos para implementação."
+            },
+            {
+                "id": "bug_report",
+                "name": "Report de Bug Estruturado",
+                "default_from_role": "QA / UX",
+                "default_to_role": "Dev",
+                "description": "Passos para reproduzir, comportamento esperado vs atual, arquivos suspeitos e prompt pronto para correção."
+            },
+            {
+                "id": "prompt_relay",
+                "name": "Prompt Relay (IA → IA)",
+                "default_from_role": "Agente A",
+                "default_to_role": "Agente B",
+                "description": "Envia um prompt estruturado e autocontido diretamente para a IA de outra pessoa ou outro provedor."
+            }
+        ]
+    }))
 }
 
 async fn list_identities(State(state): State<HubState>) -> Result<Json<Value>, ApiError> {
@@ -881,6 +1087,12 @@ struct ManagedSendReq {
     model: Option<String>,
     #[serde(default)]
     cost_usd: Option<f64>,
+    #[serde(default)]
+    tokens_in: Option<u64>,
+    #[serde(default)]
+    tokens_out: Option<u64>,
+    #[serde(default)]
+    latency_ms: Option<u64>,
 }
 
 async fn send_managed_message(
@@ -912,11 +1124,18 @@ async fn send_managed_message(
     if let Some(tid) = req.trace_id {
         builder = builder.trace_id(tid);
     }
-    if req.model.is_some() || req.cost_usd.is_some() {
+    if req.model.is_some()
+        || req.cost_usd.is_some()
+        || req.tokens_in.is_some()
+        || req.tokens_out.is_some()
+        || req.latency_ms.is_some()
+    {
         builder = builder.meta(azp_protocol::EnvelopeMeta {
             model: req.model,
             cost_usd: req.cost_usd,
-            ..Default::default()
+            tokens_in: req.tokens_in,
+            tokens_out: req.tokens_out,
+            latency_ms: req.latency_ms,
         });
     }
 
@@ -1129,10 +1348,116 @@ async fn download_blob(
         .map_err(ApiError::internal)?
         .ok_or_else(|| ApiError::not_found("blob payload missing"))?;
     Ok((
-        [(header::CONTENT_TYPE, meta.mime_type)],
+        [
+            (header::CONTENT_TYPE, meta.mime_type),
+            (header::CONTENT_DISPOSITION, "inline".to_string()),
+        ],
         bytes,
     )
         .into_response())
+}
+
+async fn get_agent_session(
+    State(state): State<HubState>,
+    Path((aid, chat_id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    let session_id = state
+        .router
+        .storage()
+        .get_agent_session(&aid, &chat_id)
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "aid": aid,
+        "chat_id": chat_id,
+        "external_session_id": session_id
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct UpsertSessionReq {
+    external_session_id: String,
+}
+
+async fn upsert_agent_session(
+    State(state): State<HubState>,
+    Path((aid, chat_id)): Path<(String, String)>,
+    Json(req): Json<UpsertSessionReq>,
+) -> Result<Json<Value>, ApiError> {
+    state
+        .router
+        .storage()
+        .upsert_agent_session(&aid, &chat_id, &req.external_session_id, Utc::now().timestamp_millis())
+        .await
+        .map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "ok": true,
+        "aid": aid,
+        "chat_id": chat_id,
+        "external_session_id": req.external_session_id
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct TranscribeAudioReq {
+    audio_b64: String,
+    #[serde(default = "default_audio_mime")]
+    mime_type: String,
+    #[serde(default)]
+    language: Option<String>,
+}
+
+fn default_audio_mime() -> String {
+    "audio/webm".to_string()
+}
+
+async fn transcribe_audio(Json(req): Json<TranscribeAudioReq>) -> Result<Json<Value>, ApiError> {
+    let Ok(api_key) = std::env::var("OPENAI_API_KEY") else {
+        return Ok(Json(json!({
+            "transcript": null,
+            "engine": "browser-fallback",
+            "message": "OPENAI_API_KEY não configurada; usando transcrição local do navegador."
+        })));
+    };
+    let audio_bytes = base64::engine::general_purpose::STANDARD
+        .decode(&req.audio_b64)
+        .map_err(|e| ApiError::bad_request(format!("invalid audio base64: {e}")))?;
+
+    let ext = if req.mime_type.contains("wav") {
+        "wav"
+    } else if req.mime_type.contains("mp4") || req.mime_type.contains("m4a") {
+        "m4a"
+    } else {
+        "webm"
+    };
+    let part = reqwest::multipart::Part::bytes(audio_bytes)
+        .file_name(format!("voice.{ext}"))
+        .mime_str(&req.mime_type)
+        .map_err(ApiError::internal)?;
+    let mut form = reqwest::multipart::Form::new()
+        .part("file", part)
+        .text("model", "whisper-1");
+    if let Some(lang) = req.language {
+        form = form.text("language", lang);
+    }
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .post("https://api.openai.com/v1/audio/transcriptions")
+        .bearer_auth(api_key)
+        .multipart(form)
+        .send()
+        .await
+        .map_err(ApiError::internal)?;
+    if !resp.status().is_success() {
+        let txt = resp.text().await.unwrap_or_default();
+        return Err(ApiError::internal(format!("Whisper error: {txt}")));
+    }
+    let body: Value = resp.json().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "transcript": body.get("text").and_then(|v| v.as_str()),
+        "engine": "openai-whisper"
+    })))
 }
 
 async fn ws_upgrade(ws: WebSocketUpgrade, State(state): State<HubState>) -> Response {

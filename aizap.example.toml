@@ -1,0 +1,8 @@
+# AIZap Super-Daemon v2 Example Configuration
+# Usage: aizap daemon --hub-url http://127.0.0.1:4242 --config aizap.toml
+
+default_workspace = "D:/Dev/outfight/AIZap"
+ollama_base_url = "http://127.0.0.1:11434/v1/chat/completions"
+
+# Optional Bearer token when connecting to an authenticated Hub
+# auth_token = "azp_tok_..."

@@ -12,6 +12,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 axum.workspace = true
 azp-core = { path = "../azp-core" }
+azp-bridge-telegram = { path = "../azp-bridge-telegram" }
 azp-daemon = { path = "../azp-daemon" }
 azp-hub = { path = "../azp-hub" }
 azp-protocol = { path = "../azp-protocol" }

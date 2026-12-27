@@ -1,4 +1,5 @@
 use azp_daemon::prompt::parse_agent_response;
+use azp_daemon::providers::{parse_cli_stream_json_line, parse_unified_diff_blocks};
 use azp_protocol::{
     AdapterKind, AgentKeypair, Aid, ContentBlock, IdentityKeys, IdentityKind, IdentityProfile,
     PermissionMode, PhoneNumber, RuntimeConfig, WakePolicy,
@@ -66,5 +67,34 @@ fn parses_approval_directive_and_disables_auto_reply() {
             assert_eq!(workspace.as_deref(), Some("D:/Dev/outfight/AIZap"));
         }
         other => panic!("expected ApprovalRequest block, got {other:?}"),
+    }
+}
+
+#[test]
+fn parses_claude_stream_json_session_and_cost() {
+    let init = r#"{"type":"system","subtype":"init","session_id":"sess_abc123"}"#;
+    let p1 = parse_cli_stream_json_line(init).unwrap();
+    assert_eq!(p1.session_id.as_deref(), Some("sess_abc123"));
+
+    let res = r#"{"type":"result","session_id":"sess_abc123","result":"Pronto!","total_cost_usd":0.0142,"usage":{"input_tokens":800,"output_tokens":150}}"#;
+    let p2 = parse_cli_stream_json_line(res).unwrap();
+    assert_eq!(p2.final_text.as_deref(), Some("Pronto!"));
+    assert_eq!(p2.cost_usd, Some(0.0142));
+    assert_eq!(p2.tokens_in, Some(800));
+    assert_eq!(p2.tokens_out, Some(150));
+}
+
+#[test]
+fn parses_git_unified_diff_into_blocks() {
+    let diff = "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,2 +1,3 @@\n-const a = 1;\n+const a = 2;\n+const b = 3;\n";
+    let blocks = parse_unified_diff_blocks(diff, 4);
+    assert_eq!(blocks.len(), 1);
+    match &blocks[0] {
+        ContentBlock::Diff { path, additions, deletions, .. } => {
+            assert_eq!(path, "src/app.ts");
+            assert_eq!(*additions, 2);
+            assert_eq!(*deletions, 1);
+        }
+        other => panic!("expected Diff block, got {other:?}"),
     }
 }

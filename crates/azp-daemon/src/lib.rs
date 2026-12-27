@@ -8,7 +8,7 @@ use azp_protocol::{
 };
 use futures_util::{SinkExt, StreamExt};
 use prompt::{build_turn_prompt, parse_agent_response};
-use providers::{execute_agent_turn, ProviderResult};
+use providers::{execute_agent_turn, ProviderResult, TurnContext};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,6 +25,8 @@ pub struct DaemonConfig {
     pub default_workspace: Option<String>,
     #[serde(default)]
     pub ollama_base_url: Option<String>,
+    #[serde(default)]
+    pub auth_token: Option<String>,
 }
 
 struct RunningJob {
@@ -32,7 +34,15 @@ struct RunningJob {
 }
 
 pub async fn run_daemon(hub_url: String, config_path: Option<PathBuf>) -> Result<()> {
-    let config: DaemonConfig = if let Some(ref p) = config_path {
+    run_daemon_with_token(hub_url, config_path, std::env::var("AIZAP_AUTH_TOKEN").ok()).await
+}
+
+pub async fn run_daemon_with_token(
+    hub_url: String,
+    config_path: Option<PathBuf>,
+    auth_token: Option<String>,
+) -> Result<()> {
+    let mut config: DaemonConfig = if let Some(ref p) = config_path {
         if p.exists() {
             let raw = tokio::fs::read_to_string(p).await?;
             toml::from_str(&raw).context("failed to parse daemon TOML config")?
@@ -42,12 +52,18 @@ pub async fn run_daemon(hub_url: String, config_path: Option<PathBuf>) -> Result
     } else {
         DaemonConfig::default()
     };
+    if config.auth_token.is_none() {
+        config.auth_token = auth_token;
+    }
 
     let hub_http = hub_url.trim_end_matches('/').to_string();
-    let ws_url = hub_http
+    let mut ws_url = hub_http
         .replacen("https://", "wss://", 1)
         .replacen("http://", "ws://", 1)
         + "/azp/v1/ws";
+    if let Some(ref tok) = config.auth_token {
+        ws_url.push_str(&format!("?token={tok}"));
+    }
 
     let http = reqwest::Client::new();
     let config = Arc::new(config);
@@ -56,7 +72,7 @@ pub async fn run_daemon(hub_url: String, config_path: Option<PathBuf>) -> Result
     let active_jobs: Arc<Mutex<HashMap<(String, String), RunningJob>>> =
         Arc::new(Mutex::new(HashMap::new()));
 
-    info!(hub = %hub_http, ws = %ws_url, "starting AIZap auto-responder daemon");
+    info!(hub = %hub_http, "starting AIZap Super-Daemon v2 (streaming + resume + auto-diff)");
 
     loop {
         match run_ws_session(
@@ -76,9 +92,19 @@ pub async fn run_daemon(hub_url: String, config_path: Option<PathBuf>) -> Result
     }
 }
 
-async fn fetch_identities(http: &reqwest::Client, hub_http: &str) -> Result<Vec<IdentityProfile>> {
-    let resp: serde_json::Value = http
-        .get(format!("{hub_http}/azp/v1/identities"))
+fn with_auth(req: reqwest::RequestBuilder, token: Option<&str>) -> reqwest::RequestBuilder {
+    match token {
+        Some(t) if !t.is_empty() => req.bearer_auth(t),
+        _ => req,
+    }
+}
+
+async fn fetch_identities(
+    http: &reqwest::Client,
+    hub_http: &str,
+    token: Option<&str>,
+) -> Result<Vec<IdentityProfile>> {
+    let resp: serde_json::Value = with_auth(http.get(format!("{hub_http}/azp/v1/identities")), token)
         .send()
         .await?
         .error_for_status()?
@@ -90,6 +116,41 @@ async fn fetch_identities(http: &reqwest::Client, hub_http: &str) -> Result<Vec<
             .unwrap_or_else(|| serde_json::json!([])),
     )?;
     Ok(identities)
+}
+
+async fn fetch_session(
+    http: &reqwest::Client,
+    hub_http: &str,
+    aid: &str,
+    chat_id: &str,
+    token: Option<&str>,
+) -> Option<String> {
+    let url = format!("{hub_http}/azp/v1/sessions/{aid}/{chat_id}");
+    let resp: serde_json::Value = with_auth(http.get(url), token)
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    resp.get("external_session_id")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+}
+
+async fn save_session(
+    http: &reqwest::Client,
+    hub_http: &str,
+    aid: &str,
+    chat_id: &str,
+    session_id: &str,
+    token: Option<&str>,
+) {
+    let url = format!("{hub_http}/azp/v1/sessions/{aid}/{chat_id}");
+    let _ = with_auth(http.put(url), token)
+        .json(&serde_json::json!({ "external_session_id": session_id }))
+        .send()
+        .await;
 }
 
 fn is_daemon_managed(profile: &IdentityProfile) -> bool {
@@ -129,14 +190,13 @@ async fn run_ws_session(
             aid: "daemon@local.aizap".into(),
             did: None,
             presence: PresenceStatus::Online,
-            client_name: Some("azp-daemon".into()),
+            client_name: Some("azp-daemon-v2".into()),
         })
         .await;
 
-    // Report standby for all managed agents
-    if let Ok(identities) = fetch_identities(http, hub_http).await {
+    if let Ok(identities) = fetch_identities(http, hub_http, config.auth_token.as_deref()).await {
         let managed: Vec<_> = identities.into_iter().filter(is_daemon_managed).collect();
-        info!(count = managed.len(), "daemon attached to managed agents");
+        info!(count = managed.len(), "Super-Daemon v2 attached to managed agents");
     }
 
     while let Some(msg) = ws_rx.next().await {
@@ -184,7 +244,7 @@ async fn run_ws_session(
                 next_hop_count,
                 max_hops,
             } => {
-                let identities = match fetch_identities(http, hub_http).await {
+                let identities = match fetch_identities(http, hub_http, config.auth_token.as_deref()).await {
                     Ok(v) => v,
                     Err(e) => {
                         warn!(error = %e, "failed to refresh identities for wake");
@@ -216,6 +276,7 @@ async fn run_ws_session(
 
                 let handle = tokio::spawn(async move {
                     let _guard = lock.lock().await;
+                    let token = cfg_c.auth_token.as_deref();
                     info!(aid = %target_aid_c, chat = %chat_id_c, hop = next_hop_count, "waking agent");
 
                     let stream_id = format!("str_{}", Ulid::new());
@@ -223,10 +284,13 @@ async fn run_ws_session(
                         .send(WsClientFrame::Stream {
                             chat_id: chat_id_c.clone(),
                             stream_id: stream_id.clone(),
-                            delta: format!("{} está pensando...", profile.display_name),
+                            delta: format!("{} está pensando... ", profile.display_name),
                             done: false,
                         })
                         .await;
+
+                    let existing_session =
+                        fetch_session(&http_c, &hub_http_c, &target_aid_c, &chat_id_c, token).await;
 
                     let turn_prompt = build_turn_prompt(
                         &profile,
@@ -237,7 +301,14 @@ async fn run_ws_session(
                         max_hops,
                     );
 
-                    let res = execute_agent_turn(&http_c, &profile, &turn_prompt, &cfg_c).await;
+                    let ctx = TurnContext {
+                        chat_id: &chat_id_c,
+                        stream_id: &stream_id,
+                        existing_session_id: existing_session.as_deref(),
+                        stream_tx: out_tx_c.clone(),
+                    };
+
+                    let res = execute_agent_turn(&http_c, &profile, &turn_prompt, &cfg_c, &ctx).await;
                     let _ = out_tx_c
                         .send(WsClientFrame::Stream {
                             chat_id: chat_id_c.clone(),
@@ -252,13 +323,23 @@ async fn run_ws_session(
                             raw_text,
                             model,
                             cost_usd,
+                            tokens_in,
+                            tokens_out,
+                            latency_ms,
+                            session_id,
+                            extra_blocks,
                             tool_trace,
                         }) => {
+                            if let Some(ref sid) = session_id {
+                                save_session(&http_c, &hub_http_c, &target_aid_c, &chat_id_c, sid, token).await;
+                            }
+
                             let parsed = parse_agent_response(&raw_text, &profile);
                             let mut blocks: Vec<ContentBlock> = Vec::new();
                             if !parsed.text.is_empty() {
                                 blocks.push(ContentBlock::text(parsed.text));
                             }
+                            blocks.extend(extra_blocks);
                             if let Some(apr) = parsed.approval_request {
                                 blocks.push(apr);
                             }
@@ -277,13 +358,18 @@ async fn run_ws_session(
                                 "expect_reply": parsed.expect_reply,
                                 "model": model.or(profile.model.clone()),
                                 "cost_usd": cost_usd,
+                                "tokens_in": tokens_in,
+                                "tokens_out": tokens_out,
+                                "latency_ms": latency_ms,
                             });
 
-                            if let Err(e) = http_c
-                                .post(format!("{hub_http_c}/azp/v1/chats/{chat_id_c}/messages"))
-                                .json(&payload)
-                                .send()
-                                .await
+                            if let Err(e) = with_auth(
+                                http_c.post(format!("{hub_http_c}/azp/v1/chats/{chat_id_c}/messages")),
+                                token,
+                            )
+                            .json(&payload)
+                            .send()
+                            .await
                             {
                                 error!(error = %e, aid = %target_aid_c, "failed to post agent reply");
                             }
@@ -299,18 +385,17 @@ async fn run_ws_session(
                                 "max_hops": max_hops,
                                 "expect_reply": false,
                             });
-                            let _ = http_c
-                                .post(format!("{hub_http_c}/azp/v1/chats/{chat_id_c}/messages"))
-                                .json(&err_payload)
-                                .send()
-                                .await;
+                            let _ = with_auth(
+                                http_c.post(format!("{hub_http_c}/azp/v1/chats/{chat_id_c}/messages")),
+                                token,
+                            )
+                            .json(&err_payload)
+                            .send()
+                            .await;
                         }
                     }
 
-                    jobs_c
-                        .lock()
-                        .await
-                        .remove(&(chat_id_c, target_aid_c));
+                    jobs_c.lock().await.remove(&(chat_id_c, target_aid_c));
                 });
 
                 active_jobs

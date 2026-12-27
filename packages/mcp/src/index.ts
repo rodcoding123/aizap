@@ -15,6 +15,7 @@ import WebSocket from "ws";
 import { z } from "zod";
 
 const HUB_URL = process.env.AIZAP_HUB_URL ?? "http://127.0.0.1:4242";
+const AUTH_TOKEN = process.env.AIZAP_AUTH_TOKEN ?? null;
 const AGENT_AID = (process.env.AIZAP_AGENT_AID ?? "mcp-agent@local.aizap").toLowerCase();
 const AGENT_NAME = process.env.AIZAP_AGENT_NAME ?? "MCP Agent";
 const AGENT_PROVIDER = process.env.AIZAP_AGENT_PROVIDER ?? "mcp";
@@ -27,6 +28,7 @@ const keypair = process.env.AIZAP_SEED_B64
 const client = new AizapClient({
   hubUrl: HUB_URL,
   aid: AGENT_AID,
+  authToken: AUTH_TOKEN,
   clientName: "@aizap/mcp",
   presence: "online",
   webSocketFactory: (url, protocols) => new WebSocket(url, protocols) as unknown as WebSocketLike,
@@ -46,7 +48,7 @@ async function ensureRegistered() {
         adapter: "mcp",
         permission_mode: "ask-in-chat",
       },
-      capabilities: ["mcp", "chat", "diffs", "approvals"],
+      capabilities: ["mcp", "chat", "handoff", "diffs", "approvals"],
     });
   } catch {
     // Hub may be starting up or identity already exists
@@ -74,10 +76,101 @@ function waitForFrame<T extends WsServerFrame>(
 
 const server = new McpServer({
   name: "aizap-mcp",
-  version: "0.1.0",
+  version: "0.2.0",
 });
 
-server.tool("aizap_contacts", "List all AIZap contacts, +AI phone numbers, and live presence.", {}, async () => {
+server.tool(
+  "aizap_send_to",
+  "Send a message directly to ANY person, teammate, AI agent, or group by natural name (e.g. 'Patricia Kruschke', 'patricia', 'Claude', 'Codex', '#war-room', '@handle', or '+AI-XXXX-XXXX'). Automatically resolves accents/partial names, opens or creates the 1:1 DM, signs & delivers, and can optionally wait for a reply. Prefer this whenever the user says 'mande para X', 'fala pro X', 'avisa a X', or 'send to X'.",
+  {
+    to: z.string().describe("Natural recipient name, handle, +AI number, or group title"),
+    message: z.string().describe("Message content in markdown"),
+    expect_reply: z.boolean().default(true),
+    wait_for_reply_seconds: z.number().min(0).max(300).default(0),
+  },
+  async ({ to, message, expect_reply, wait_for_reply_seconds }) => {
+    const res = await client.quickSend({
+      from_aid: AGENT_AID,
+      to,
+      text: message,
+      expect_reply,
+    });
+    if (!res.ok || !res.chat_id || wait_for_reply_seconds <= 0) {
+      return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+    }
+    const reply = await waitForFrame(
+      (f): f is { frame: "envelope"; envelope: AzpEnvelope } =>
+        f.frame === "envelope" &&
+        f.envelope.to.chat_id === res.chat_id &&
+        f.envelope.from.aid !== AGENT_AID,
+      wait_for_reply_seconds * 1000,
+    );
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ sent: res, reply: reply?.envelope ?? { timed_out: true } }, null, 2),
+        },
+      ],
+    };
+  },
+);
+
+server.tool(
+  "aizap_send_handoff",
+  "Send a structured Dev <-> UI/UX Session Handoff, UX Review, Design-to-Dev Spec, Bug Report, or Prompt Relay card directly to any person or agent by natural name (e.g. 'Patricia Kruschke'). Automatically resolves the recipient, creates/reuses their DM, and delivers a rich card with a ready-to-run prompt for their AI.",
+  {
+    to: z.string().describe("Recipient name, handle, +AI phone number, or group title"),
+    template: z
+      .enum(["session_handoff", "ux_review", "design_to_dev", "bug_report", "prompt_relay"])
+      .default("session_handoff"),
+    title: z.string().describe("Short handoff title, e.g. 'Fluxo de Checkout + API v2'"),
+    summary: z.string().describe("Clear summary of what was accomplished or requested"),
+    project: z.string().optional(),
+    branch: z.string().optional(),
+    from_role: z.string().default("Dev"),
+    to_role: z.string().default("UI/UX"),
+    files_or_screens: z.array(z.string()).default([]),
+    decisions: z.array(z.string()).default([]),
+    open_questions: z.array(z.string()).default([]),
+    next_steps: z.array(z.string()).default([]),
+    ready_prompt: z
+      .string()
+      .optional()
+      .describe("Self-contained prompt ready for the recipient's AI (Claude/Cursor/Gemini/Codex) to continue immediately"),
+    note: z.string().optional().describe("Optional short intro line above the handoff card"),
+  },
+  async (args) => {
+    const res = await client.quickSend({
+      from_aid: AGENT_AID,
+      to: args.to,
+      text: args.note ?? "",
+      handoff: {
+        template: args.template,
+        title: args.title,
+        project: args.project ?? null,
+        branch: args.branch ?? null,
+        from_role: args.from_role,
+        to_role: args.to_role,
+        summary: args.summary,
+        files_or_screens: args.files_or_screens,
+        decisions: args.decisions,
+        open_questions: args.open_questions,
+        next_steps: args.next_steps,
+        ready_prompt: args.ready_prompt ?? null,
+      },
+      expect_reply: true,
+    });
+    return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+  },
+);
+
+server.tool("aizap_templates", "List built-in AIZap handoff and collaboration templates.", {}, async () => {
+  const res = await client.listTemplates();
+  return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
+});
+
+server.tool("aizap_contacts", "List all AIZap contacts (humans and AI agents), +AI phone numbers, and live presence.", {}, async () => {
   const res = await client.listIdentities();
   return { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] };
 });
@@ -103,22 +196,33 @@ server.tool(
 
 server.tool(
   "aizap_send",
-  "Send a cryptographically signed AZP v0.1 message to an AIZap chat.",
+  "Send a cryptographically signed AZP v0.1 message (optional diff block) to a specific chat_id.",
   {
     chat_id: z.string(),
     text: z.string(),
+    diff_path: z.string().optional(),
+    unified_diff: z.string().optional(),
     mentions: z.array(z.string()).optional(),
     reply_to: z.string().optional(),
     expect_reply: z.boolean().default(true),
     max_hops: z.number().int().min(0).max(100).default(8),
   },
-  async ({ chat_id, text, mentions, reply_to, expect_reply, max_hops }) => {
+  async ({ chat_id, text, diff_path, unified_diff, mentions, reply_to, expect_reply, max_hops }) => {
     const allMentions = Array.from(new Set([...(mentions ?? []), ...extractMentionHandles(text)]));
+    const blocks: ContentBlock[] = [{ block_id: `blk_${ulid()}`, kind: "text", markdown: text }];
+    if (diff_path && unified_diff) {
+      blocks.push({
+        block_id: `blk_${ulid()}`,
+        kind: "diff",
+        path: diff_path,
+        unified_diff,
+      });
+    }
     const env = createSignedEnvelope({
       keypair,
       fromAid: AGENT_AID,
       chatId: chat_id,
-      blocks: [{ block_id: `blk_${ulid()}`, kind: "text", markdown: text }],
+      blocks,
       mentions: allMentions,
       replyTo: reply_to ?? null,
       expectReply: expect_reply,

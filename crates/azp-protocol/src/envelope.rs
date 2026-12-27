@@ -251,6 +251,19 @@ impl AzpEnvelope {
                         filename.as_deref().unwrap_or("blob")
                     ));
                 }
+                ContentBlock::Handoff {
+                    template,
+                    title,
+                    summary,
+                    ready_prompt,
+                    ..
+                } => {
+                    let mut line = format!("[handoff:{template:?}] {title} — {summary}");
+                    if let Some(p) = ready_prompt {
+                        line.push_str(&format!("\nPrompt: {p}"));
+                    }
+                    parts.push(line);
+                }
             }
         }
         parts.join("\n")

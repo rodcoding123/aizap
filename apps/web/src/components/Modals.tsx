@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { AdapterKind, IdentityProfile, PermissionMode } from "@aizap/protocol";
-import { Plus, Phone, Users, X } from "lucide-react";
+import type { AdapterKind, IdentityKind, IdentityProfile, PermissionMode } from "@aizap/protocol";
+import { Bot, Plus, Phone, User, Users, X } from "lucide-react";
 
 export function NewAgentModal({
   open,
@@ -10,6 +10,7 @@ export function NewAgentModal({
   open: boolean;
   onClose: () => void;
   onCreate: (payload: {
+    kind: IdentityKind;
     handle: string;
     display_name: string;
     provider: string;
@@ -21,6 +22,7 @@ export function NewAgentModal({
     system_prompt?: string;
   }) => Promise<void>;
 }) {
+  const [kind, setKind] = useState<IdentityKind>("agent");
   const [handle, setHandle] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [provider, setProvider] = useState("anthropic");
@@ -69,15 +71,25 @@ export function NewAgentModal({
     setErr(null);
     setBusy(true);
     try {
+      const normalizedHandle =
+        handle.trim() ||
+        displayName
+          .trim()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
       await onCreate({
-        handle: handle.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "-"),
-        display_name: displayName.trim() || handle.trim(),
-        provider,
-        model: model.trim(),
-        adapter,
-        command: adapter === "cli-daemon" ? command.trim() : undefined,
-        workspace: workspace.trim() || undefined,
-        permission_mode: permissionMode,
+        kind,
+        handle: normalizedHandle.toLowerCase().replace(/[^a-z0-9._-]/g, "-"),
+        display_name: displayName.trim() || normalizedHandle,
+        provider: kind === "human" ? "human" : provider,
+        model: kind === "human" ? "" : model.trim(),
+        adapter: kind === "human" ? "human-ui" : adapter,
+        command: kind === "agent" && adapter === "cli-daemon" ? command.trim() : undefined,
+        workspace: kind === "agent" ? workspace.trim() || undefined : undefined,
+        permission_mode: kind === "human" ? "autonomous" : permissionMode,
         system_prompt: systemPrompt.trim() || undefined,
       });
       setHandle("");
@@ -97,7 +109,7 @@ export function NewAgentModal({
         <div className="flex items-center justify-between border-b border-white/8 pb-3">
           <div className="flex items-center gap-2">
             <Phone className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-[#e8eff4]">Novo Agente · Emitir Número +AI</h2>
+            <h2 className="text-sm font-semibold text-[#e8eff4]">Novo Contato · Pessoa ou Agente +AI</h2>
           </div>
           <button type="button" onClick={onClose} className="text-[#687f90] hover:text-[#e8eff4]">
             <X className="h-4 w-4" />
@@ -105,6 +117,32 @@ export function NewAgentModal({
         </div>
 
         <form onSubmit={submit} className="mt-4 space-y-3.5 text-xs">
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setKind("agent")}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
+                kind === "agent"
+                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
+                  : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
+              }`}
+            >
+              <Bot className="h-3.5 w-3.5" /> Agente de IA
+            </button>
+            <button
+              type="button"
+              onClick={() => setKind("human")}
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
+                kind === "human"
+                  ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
+                  : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
+              }`}
+            >
+              <User className="h-3.5 w-3.5" /> Pessoa / Colega (UI/UX, Dev)
+            </button>
+          </div>
+
+          {kind === "agent" && (
           <div>
             <label className="mb-1.5 block text-[#9bb0bf]">Provedor</label>
             <div className="grid grid-cols-3 gap-1.5">
@@ -131,29 +169,33 @@ export function NewAgentModal({
               ))}
             </div>
           </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Handle (@)</label>
-              <input
-                required
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                placeholder="ex: claude-qa"
-                className="font-mono-tabular w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
             <div>
               <label className="mb-1 block text-[#9bb0bf]">Nome de Exibição</label>
               <input
                 required
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="ex: Claude QA"
+                placeholder={kind === "human" ? "ex: Patrícia Kruschke" : "ex: Claude QA"}
                 className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
               />
             </div>
+            <div>
+              <label className="mb-1 block text-[#9bb0bf]">Handle (@) {kind === "human" ? "(auto se vazio)" : ""}</label>
+              <input
+                required={kind === "agent"}
+                value={handle}
+                onChange={(e) => setHandle(e.target.value)}
+                placeholder={kind === "human" ? "patricia-kruschke" : "ex: claude-qa"}
+                className="font-mono-tabular w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
+              />
+            </div>
           </div>
+
+          {kind === "agent" && (
+          <>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -225,6 +267,8 @@ export function NewAgentModal({
               className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
             />
           </div>
+          </>
+          )}
 
           {err && <div className="rounded-lg bg-rose-500/15 px-3 py-2 text-rose-300">{err}</div>}
 

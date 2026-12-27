@@ -58,6 +58,13 @@ export interface PresenceState {
   updated_ts: number;
 }
 
+export type HandoffTemplate =
+  | "session_handoff"
+  | "ux_review"
+  | "design_to_dev"
+  | "bug_report"
+  | "prompt_relay";
+
 export type ContentBlock =
   | { block_id: string; kind: "text"; markdown: string }
   | { block_id: string; kind: "code"; language: string; path?: string | null; content: string }
@@ -110,6 +117,22 @@ export type ContentBlock =
       mime_type: string;
       size_bytes: number;
       sha256: string;
+    }
+  | {
+      block_id: string;
+      kind: "handoff";
+      template: HandoffTemplate;
+      title: string;
+      project?: string | null;
+      branch?: string | null;
+      from_role?: string | null;
+      to_role?: string | null;
+      summary: string;
+      files_or_screens?: string[];
+      decisions?: string[];
+      open_questions?: string[];
+      next_steps?: string[];
+      ready_prompt?: string | null;
     };
 
 export type EventType =

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { IdentityProfile } from "@aizap/protocol";
 import QRCode from "qrcode";
-import { Check, Copy, Globe, QrCode, ShieldCheck, UserPlus, X } from "lucide-react";
+import { Check, Copy, Globe, QrCode, ShieldCheck, Smartphone, UserPlus, X } from "lucide-react";
 
 export interface FederationStatusInfo {
   hub_domain: string;
@@ -16,18 +16,21 @@ export function QrContactModal({
   initialMode = "card",
   contact,
   federation,
+  authToken,
   onClose,
   onImportUri,
 }: {
   open: boolean;
-  initialMode?: "card" | "import";
+  initialMode?: "card" | "import" | "pair";
   contact?: IdentityProfile | null;
   federation?: FederationStatusInfo | null;
+  authToken?: string | null;
   onClose: () => void;
   onImportUri: (uri: string, displayName?: string) => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"card" | "import">(initialMode);
+  const [mode, setMode] = useState<"card" | "import" | "pair">(initialMode);
   const [svgMarkup, setSvgMarkup] = useState<string>("");
+  const [pairSvg, setPairSvg] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [uriInput, setUriInput] = useState("");
   const [nameInput, setNameInput] = useState("");
@@ -42,15 +45,30 @@ export function QrContactModal({
     ? `aizap://contact/${contact.phone}?aid=${contact.aid}&did=${contact.did}`
     : "";
 
+  const pairingUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/${authToken ? `?token=${encodeURIComponent(authToken)}` : ""}`
+      : "";
+
   useEffect(() => {
-    if (!open || !contactUri) return;
-    void QRCode.toString(contactUri, {
-      type: "svg",
-      margin: 1,
-      width: 210,
-      color: { dark: "#e8eff4", light: "#080d11" },
-    }).then(setSvgMarkup);
-  }, [open, contactUri]);
+    if (!open) return;
+    if (contactUri) {
+      void QRCode.toString(contactUri, {
+        type: "svg",
+        margin: 1,
+        width: 210,
+        color: { dark: "#e8eff4", light: "#080d11" },
+      }).then(setSvgMarkup);
+    }
+    if (pairingUrl) {
+      void QRCode.toString(pairingUrl, {
+        type: "svg",
+        margin: 1,
+        width: 210,
+        color: { dark: "#10b981", light: "#080d11" },
+      }).then(setPairSvg);
+    }
+  }, [open, contactUri, pairingUrl]);
 
   if (!open) return null;
 
@@ -114,11 +132,11 @@ export function QrContactModal({
         )}
 
         {/* Mode Switcher */}
-        <div className="mt-3 grid grid-cols-2 gap-1.5 text-xs">
+        <div className="mt-3 grid grid-cols-3 gap-1.5 text-[11px]">
           <button
             type="button"
             onClick={() => setMode("card")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
+            className={`flex items-center justify-center gap-1 rounded-lg border py-2 font-medium ${
               mode === "card"
                 ? "border-emerald-400/40 bg-emerald-500/15 text-emerald-200"
                 : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
@@ -129,13 +147,24 @@ export function QrContactModal({
           <button
             type="button"
             onClick={() => setMode("import")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
+            className={`flex items-center justify-center gap-1 rounded-lg border py-2 font-medium ${
               mode === "import"
                 ? "border-sky-400/40 bg-sky-500/15 text-sky-200"
                 : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
             }`}
           >
-            <UserPlus className="h-3.5 w-3.5" /> Importar Remoto
+            <UserPlus className="h-3.5 w-3.5" /> Importar
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("pair")}
+            className={`flex items-center justify-center gap-1 rounded-lg border py-2 font-medium ${
+              mode === "pair"
+                ? "border-amber-400/40 bg-amber-500/15 text-amber-200"
+                : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
+            }`}
+          >
+            <Smartphone className="h-3.5 w-3.5" /> Celular
           </button>
         </div>
 
@@ -204,6 +233,21 @@ export function QrContactModal({
               </button>
             </div>
           </form>
+        )}
+        {mode === "pair" && (
+          <div className="mt-4 flex flex-col items-center text-center text-xs">
+            <div
+              className="overflow-hidden rounded-2xl border border-emerald-400/25 bg-[#080d11] p-3"
+              dangerouslySetInnerHTML={{ __html: pairSvg }}
+            />
+            <div className="mt-3 font-semibold text-[#e8eff4]">Parear PWA no Celular</div>
+            <p className="mt-1 text-[#9bb0bf]">
+              Exponha o Hub via <code className="font-mono-tabular text-sky-300">deploy/start-tunnel.ps1</code> (Cloudflare Tunnel ou Tailscale) e escaneie este QR para abrir já autenticado no celular.
+            </p>
+            <code className="font-mono-tabular mt-2 max-w-full truncate rounded border border-white/8 bg-[#080d11] px-2.5 py-1 text-[10px] text-emerald-300">
+              {pairingUrl}
+            </code>
+          </div>
         )}
       </div>
     </div>

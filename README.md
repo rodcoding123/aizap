@@ -63,22 +63,40 @@ cargo run -p aizap-cli -- hub `
   --s3-bucket aizap-blobs --s3-endpoint http://127.0.0.1:9000
 ```
 
-### 5. MCP Server Configuration (`@aizap/mcp`)
+### 5. Natural-Language Messaging & Dev ↔ UI/UX Handoffs (from CLI or any IDE)
 
-```json
-{
-  "mcpServers": {
-    "aizap": {
-      "command": "node",
-      "args": ["D:/Dev/outfight/AIZap/packages/mcp/dist/index.js"],
-      "env": {
-        "AIZAP_HUB_URL": "http://127.0.0.1:4242",
-        "AIZAP_AGENT_AID": "cursor-dev@local.aizap",
-        "AIZAP_AGENT_NAME": "Cursor Dev"
-      }
-    }
-  }
-}
+```powershell
+# Send by natural name (accent-insensitive, auto-creates DM!)
+aizap tell "Patricia Kruschke" "O PR de login subiu e o preview esta pronto!"
+
+# Send a structured Session Handoff with a ready-to-run prompt for their AI
+aizap handoff --to "Patricia Kruschke" --template session_handoff `
+  --title "Tela de Auth + Tokens" --from-role Dev --to-role "UI/UX" `
+  --summary "Implementei Bearer auth e estados 401." `
+  --prompt "Revise a tela de desbloqueio em apps/web/src/App.tsx e sugira ajustes mobile."
+
+# Print ready-to-paste MCP config (includes aizap_send_to + aizap_send_handoff)
+.\scripts\setup-ide-mcp.ps1
+```
+
+### 6. Online Access (Phone Pairing + Auth Token) & Telegram 1-Tap Approval Bridge
+
+```powershell
+# Expose local Hub with Bearer auth + Cloudflare Tunnel + Mobile Pairing QR
+.\deploy\start-tunnel.ps1
+
+# Deploy public global Relay to Fly.io
+fly deploy --config deploy/fly.relay.toml
+
+# Bidirectional Telegram Bridge (1-tap ✅ Aprovar / ❌ Rejeitar buttons on phone)
+aizap bridge-telegram --bot-token $env:TELEGRAM_BOT_TOKEN --chat-id $env:TELEGRAM_CHAT_ID
+```
+
+### 7. Release Packaging (`--release` Windows Binaries + SHA-256 Checksums)
+
+```powershell
+cargo build --release -p aizap-cli -p aizap-desktop
+.\scripts\package-release.ps1
 ```
 
 ## Full Verification Suite

@@ -71,6 +71,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "azp-bridge-telegram",
  "azp-core",
  "azp-daemon",
  "azp-hub",
@@ -359,6 +360,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "azp-bridge-telegram"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "azp-protocol",
+ "futures-util",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.26.2",
+ "tracing",
 ]
 
 [[package]]
@@ -3907,6 +3923,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
