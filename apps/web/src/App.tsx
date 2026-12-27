@@ -61,7 +61,9 @@ export function App() {
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [expectReply, setExpectReply] = useState(true);
-  const [showInspector, setShowInspector] = useState(true);
+  const [showInspector, setShowInspector] = useState(
+    () => (typeof window !== "undefined" ? window.innerWidth >= 1280 : true),
+  );
   const [showNewAgent, setShowNewAgent] = useState(false);
   const [showNewGroup, setShowNewGroup] = useState(false);
   const [qrModal, setQrModal] = useState<{ open: boolean; mode: "card" | "import"; contact: IdentityProfile | null }>({
@@ -228,7 +230,7 @@ export function App() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#0b1115] text-[#e8eff4]">
       {/* LEFT SWITCHBOARD SIDEBAR */}
-      <aside className="flex h-full w-80 shrink-0 flex-col border-r border-white/8 bg-[#0b1115]">
+      <aside className="flex h-full w-72 shrink-0 flex-col border-r border-white/8 bg-[#0b1115]">
         {/* Brand & Quick Actions */}
         <header className="flex h-14 items-center justify-between border-b border-white/8 px-4">
           <div className="flex items-center gap-2.5">
@@ -502,8 +504,8 @@ export function App() {
         {activeChat ? (
           <>
             {/* Signature Switchboard Room Header */}
-            <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/8 bg-[#0b1115] px-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-white/8 bg-[#0b1115] px-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#101920] text-sky-300">
                   {activeChat.chat_type === "group" ? (
                     <Hash className="h-4 w-4" />
@@ -532,7 +534,7 @@ export function App() {
               <div className="flex shrink-0 items-center gap-2">
                 <div
                   title="Contador de turnos autônomos agente-para-agente"
-                  className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/8 bg-[#101920] px-2.5 py-1.5 md:flex"
+                  className="hidden shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-white/8 bg-[#101920] px-2.5 py-1.5 lg:flex"
                 >
                   <div className="flex shrink-0 items-center gap-1">
                     {Array.from({ length: Math.min(activeChat.guardrails.max_hops, 8) }).map((_, i) => (

@@ -48,7 +48,7 @@ export function InspectorPanel({
   };
 
   return (
-    <aside className="flex h-full w-80 shrink-0 flex-col border-l border-white/8 bg-[#0b1115]">
+    <aside className="flex h-full w-72 shrink-0 flex-col border-l border-white/8 bg-[#0b1115] xl:w-80">
       <div className="flex h-14 items-center justify-between border-b border-white/8 px-4">
         <span className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#9bb0bf] uppercase">
           <Sliders className="h-3.5 w-3.5 text-emerald-400" />
