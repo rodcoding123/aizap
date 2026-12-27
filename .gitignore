@@ -1,0 +1,33 @@
+# Build artifacts & caches
+/target/
+**/target/
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+.turbo/
+
+# Local runtime data & databases (D:\Dev\outfight\AIZap\data)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python / uv
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets & local config
+.env
+.env.local
+aizap.local.toml
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.log
