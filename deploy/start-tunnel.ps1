@@ -37,9 +37,13 @@ Start-Sleep -Seconds 1
 $daemonProc = Start-Process -FilePath $Bin -ArgumentList @("daemon", "--hub-url", "http://127.0.0.1:4242", "--auth-token", $AuthToken) -PassThru -NoNewWindow
 
 try {
-  if (Get-Command cloudflared -ErrorAction SilentlyContinue) {
+  $cf = Get-Command cloudflared -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+  if (-not $cf -and (Test-Path "D:\Dev\ai-storage\bin\cloudflared.exe")) {
+    $cf = "D:\Dev\ai-storage\bin\cloudflared.exe"
+  }
+  if ($cf) {
     Write-Host "`nIniciando Cloudflare Quick Tunnel... adicione '/?token=$AuthToken' na URL gerada abaixo para parear seu celular!" -ForegroundColor Green
-    & cloudflared tunnel --url http://127.0.0.1:4242
+    & $cf tunnel --url http://127.0.0.1:4242
   } else {
     Write-Host "`n'cloudflared' nao encontrado. Instale com 'winget install Cloudflare.cloudflared' ou acesse via Tailscale." -ForegroundColor Yellow
     Write-Host "Pressione Ctrl+C para encerrar Hub + Daemon."
