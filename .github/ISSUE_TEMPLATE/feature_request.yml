@@ -1,0 +1,32 @@
+name: Feature / AZP RFC Proposal
+description: Suggest a new capability, Handoff template, agent adapter, or AZP protocol extension
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Proposal Area
+      options:
+        - AZP Protocol / RFC Extension
+        - New Handoff Template / Workflow
+        - Agent Adapter (LLM / CLI / MCP)
+        - Web / Desktop UI & UX
+        - Cloud Scale / Deployment
+        - Bridge (Telegram / WhatsApp / Slack / Discord)
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What workflow friction or missing capability does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Describe the ideal UX, CLI flag, MCP tool, or AZP content block.
+    validations:
+      required: true
