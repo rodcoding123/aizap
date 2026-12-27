@@ -69,11 +69,29 @@ pub fn build_turn_prompt(
     }
 
     out.push_str("\n[Mensagem Gatilho]\n");
-    out.push_str(&format!(
-        "[{}]: {}\n",
-        trigger.from.aid.handle(),
-        trigger.text_summary()
-    ));
+    if trigger.event_type == azp_protocol::EventType::ControlApprovalResponse {
+        let payload = trigger.content.payload.as_ref();
+        let approved = payload
+            .and_then(|p| p.get("approved"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let approval_id = payload
+            .and_then(|p| p.get("approval_id"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown");
+        out.push_str(&format!(
+            "[DECISAO_APROVACAO:{}:{}] Decisão humana por @{}.\n",
+            approval_id,
+            if approved { "APROVADA" } else { "REJEITADA" },
+            trigger.from.aid.handle()
+        ));
+    } else {
+        out.push_str(&format!(
+            "[{}]: {}\n",
+            trigger.from.aid.handle(),
+            trigger.text_summary()
+        ));
+    }
     out.push_str("\nSua resposta:\n");
     out
 }

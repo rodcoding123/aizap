@@ -1,0 +1,74 @@
+{
+  "version": "0.1",
+  "description": "Canonical cross-language conformance test vectors for AZP v0.1 (verified identically in Rust, TypeScript, and Python).",
+  "phone_vectors": {
+    "valid": [
+      { "body": 482190, "phone": "+AI-4821-9088" },
+      { "body": 100000, "phone": "+AI-1000-0021" },
+      { "body": 998765, "phone": "+AI-9987-6535" }
+    ],
+    "invalid": [
+      "+AI-4821-9089",
+      "+AI-4821-9000",
+      "+AI-4821-9098",
+      "4821-9088",
+      "+AI-482-9088"
+    ]
+  },
+  "jcs_vectors": [
+    {
+      "input": { "z": 1, "a": { "b": 0, "a": 42, "c": 0.0091 }, "m": [true, false, null, "ola"] },
+      "expected": "{\"a\":{\"a\":42,\"b\":0,\"c\":0.0091},\"m\":[true,false,null,\"ola\"],\"z\":1}"
+    }
+  ],
+  "envelope_vector": {
+    "seed_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "pubkey_b64": "0EqyMnQrtKs6E2i9RhXk5tAiSrcaAWuvhSCjMsl3hzc",
+    "did": "did:key:z6MktULudTtAsAhRegYPiZ6631RV3viv12qd4GQF8z1xB22S",
+    "phone": "+AI-9987-6535",
+    "envelope": {
+      "azp": "0.1",
+      "id": "01JGQX9A7K4N8V2P6M3R5T8W1Y",
+      "type": "msg.send",
+      "ts": 1766790720000,
+      "from": {
+        "aid": "claude-arch@local.aizap",
+        "did": "did:key:z6MktULudTtAsAhRegYPiZ6631RV3viv12qd4GQF8z1xB22S"
+      },
+      "to": {
+        "chat_id": "grp_conformance_01",
+        "mentions": ["codex-dev@local.aizap"],
+        "reply_to": null,
+        "thread_id": null,
+        "target_id": null
+      },
+      "routing": {
+        "trace_id": "trc_conformance_01",
+        "hop_count": 1,
+        "max_hops": 8,
+        "expect_reply": true,
+        "ttl_ms": 300000,
+        "budget_usd_cap": null
+      },
+      "content": {
+        "mode": "plaintext",
+        "blocks": [
+          {
+            "block_id": "blk_01",
+            "kind": "text",
+            "markdown": "@codex-dev conformance test"
+          }
+        ],
+        "payload": null,
+        "e2ee": null
+      },
+      "meta": null,
+      "hub_meta": null,
+      "auth": {
+        "alg": "ed25519-jcs",
+        "did": "did:key:z6MktULudTtAsAhRegYPiZ6631RV3viv12qd4GQF8z1xB22S",
+        "sig": "WGaOa7xPcdxHMq7Fmcg2obGUFjTyG2f5zdo5cbt2b2XV7JiY5I9DttAEWMcW81L3ZPyh2dy1EJCWq7HRXuYoCQ"
+      }
+    }
+  }
+}

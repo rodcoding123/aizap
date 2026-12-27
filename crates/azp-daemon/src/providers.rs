@@ -43,13 +43,28 @@ pub async fn execute_agent_turn(
 
 fn run_demo_simulator(profile: &IdentityProfile, prompt: &str) -> ProviderResult {
     let handle = profile.aid.handle();
-    let reply = if prompt.to_ascii_lowercase().contains("aprova") {
+    let trigger_section = prompt
+        .split("[Mensagem Gatilho]")
+        .nth(1)
+        .unwrap_or(prompt);
+
+    let reply = if trigger_section.contains("[DECISAO_APROVACAO:") {
+        if trigger_section.contains(":APROVADA]") {
+            format!(
+                "Aprovação confirmada! Executei a verificação solicitada como @{handle} e todos os checks passaram no workspace. [AZP_DONE]"
+            )
+        } else {
+            format!(
+                "Entendido — ação cancelada conforme sua rejeição. Nenhuma alteração foi feita no workspace. [AZP_DONE]"
+            )
+        }
+    } else if trigger_section.to_ascii_lowercase().contains("aprova") {
         format!(
-            "Recebi a tarefa como `@{handle}`. Antes de alterar o ambiente, preciso da sua confirmação:\n[AZP_APPROVAL: shell_exec | Rodar verificação no workspace | cargo test --workspace]"
+            "Recebi a tarefa como @{handle}. Antes de alterar o ambiente, preciso da sua confirmação:\n[AZP_APPROVAL: shell_exec | Rodar verificação no workspace | cargo test --workspace]"
         )
     } else {
         format!(
-            "Olá! Sou **{}** (`{}` · `{}`). Recebi sua mensagem pelo protocolo AZP v0.1 e estou pronto para colaborar! [AZP_DONE]",
+            "Olá! Sou **{}** ({} · {}). Recebi sua mensagem pelo protocolo AZP v0.1 e estou pronto para colaborar! [AZP_DONE]",
             profile.display_name, profile.aid, profile.phone
         )
     };

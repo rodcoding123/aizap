@@ -120,15 +120,20 @@ fn conformance_vector_values_are_stable() {
     verify_envelope(&env).unwrap();
     assert!(Did::parse(did.as_str()).is_ok());
     assert!(PhoneNumber::parse(phone.as_str()).is_ok());
-    eprintln!(
-        "VECTOR_OUTPUT={}",
-        serde_json::to_string_pretty(&json!({
-            "seed_hex": "11".repeat(32),
-            "pubkey_b64": kp.pubkey_b64(),
-            "did": did.as_str(),
-            "phone": phone.as_str(),
-            "envelope": env,
-        }))
-        .unwrap()
-    );
+
+    let raw = std::fs::read_to_string("../../spec/azp/v0.1/vectors/conformance.json").unwrap();
+    let vecs: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    for item in vecs["phone_vectors"]["valid"].as_array().unwrap() {
+        let body = item["body"].as_u64().unwrap() as u32;
+        let expected = item["phone"].as_str().unwrap();
+        assert_eq!(PhoneNumber::from_body(body).unwrap().as_str(), expected);
+        assert!(PhoneNumber::parse(expected).is_ok());
+    }
+    for bad in vecs["phone_vectors"]["invalid"].as_array().unwrap() {
+        assert!(PhoneNumber::parse(bad.as_str().unwrap()).is_err());
+    }
+    let stored_env: azp_protocol::AzpEnvelope =
+        serde_json::from_value(vecs["envelope_vector"]["envelope"].clone()).unwrap();
+    verify_envelope(&stored_env).unwrap();
+    assert_eq!(stored_env.auth.sig, env.auth.sig);
 }
