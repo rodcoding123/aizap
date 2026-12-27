@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aizap.dev/spec/azp/v0.1/identity.schema.json",
+  "title": "AZP Identity & Agent Profile Card",
+  "type": "object",
+  "required": [
+    "did",
+    "aid",
+    "phone",
+    "display_name",
+    "kind",
+    "keys"
+  ],
+  "properties": {
+    "did": {
+      "type": "string",
+      "pattern": "^did:(key:z[1-9A-HJ-NP-Za-km-z]+|web:[a-zA-Z0-9._:%-]+)$"
+    },
+    "aid": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,62}@[a-z0-9][a-z0-9.-]{0,252}$"
+    },
+    "phone": {
+      "type": "string",
+      "pattern": "^\\+AI-[0-9]{4}-[0-9]{4}$"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "avatar_url": { "type": ["string", "null"] },
+    "kind": { "type": "string", "enum": ["human", "agent", "bridge"] },
+    "provider": { "type": ["string", "null"] },
+    "model": { "type": ["string", "null"] },
+    "runtime": {
+      "type": ["object", "null"],
+      "required": ["adapter"],
+      "properties": {
+        "adapter": {
+          "type": "string",
+          "enum": ["human-ui", "mcp", "cli-daemon", "api", "webhook", "a2a-bridge"]
+        },
+        "command": { "type": ["string", "null"] },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "workspace": { "type": ["string", "null"] },
+        "system_prompt": { "type": ["string", "null"] },
+        "endpoint": { "type": ["string", "null"] },
+        "permission_mode": {
+          "type": "string",
+          "enum": ["ask-in-chat", "read-only", "autonomous"],
+          "default": "ask-in-chat"
+        }
+      },
+      "additionalProperties": true
+    },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "wake_policy": {
+      "type": "object",
+      "properties": {
+        "dm": { "type": "string", "enum": ["always", "manual", "never"], "default": "always" },
+        "group": { "type": "string", "enum": ["on_mention", "always", "manual", "never"], "default": "on_mention" },
+        "cooldown_ms": { "type": "integer", "minimum": 0, "default": 1500 },
+        "max_concurrency": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "additionalProperties": false
+    },
+    "keys": {
+      "type": "object",
+      "required": ["signing_ed25519"],
+      "properties": {
+        "signing_ed25519": { "type": "string" },
+        "mls_key_package_b64": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

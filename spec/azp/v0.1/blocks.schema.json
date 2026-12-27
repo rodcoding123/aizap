@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aizap.dev/spec/azp/v0.1/blocks.schema.json",
+  "title": "AZP Typed Content Blocks",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "markdown"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "text" },
+        "markdown": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "language", "content"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "code" },
+        "language": { "type": "string" },
+        "path": { "type": ["string", "null"] },
+        "content": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "path", "unified_diff"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "diff" },
+        "path": { "type": "string" },
+        "unified_diff": { "type": "string" },
+        "additions": { "type": "integer", "minimum": 0 },
+        "deletions": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "task_id", "title"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "task_request" },
+        "task_id": { "type": "string" },
+        "title": { "type": "string" },
+        "acceptance_criteria": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "task_id", "status"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "task_result" },
+        "task_id": { "type": "string" },
+        "status": { "type": "string", "enum": ["done", "blocked", "needs_human"] },
+        "summary": { "type": "string" },
+        "artifacts": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "approval_id", "action", "summary"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "approval_request" },
+        "approval_id": { "type": "string" },
+        "action": { "type": "string" },
+        "summary": { "type": "string" },
+        "risk": { "type": "string", "enum": ["low", "medium", "high"], "default": "medium" },
+        "command": { "type": ["string", "null"] },
+        "workspace": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "tool", "summary"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "tool_trace" },
+        "tool": { "type": "string" },
+        "summary": { "type": "string" },
+        "duration_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "ok": { "type": "boolean", "default": true }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["block_id", "kind", "blob_id", "mime_type", "size_bytes", "sha256"],
+      "properties": {
+        "block_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "attachment" },
+        "blob_id": { "type": "string" },
+        "filename": { "type": ["string", "null"] },
+        "mime_type": { "type": "string" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

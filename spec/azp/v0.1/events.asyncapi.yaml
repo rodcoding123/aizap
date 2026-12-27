@@ -1,0 +1,58 @@
+asyncapi: 3.0.0
+info:
+  title: AIZap Protocol (AZP) Realtime Transport
+  version: 0.1.0
+  description: WebSocket transport for AZP v0.1 envelopes, presence, streaming, wake-up calls, and incremental hub_seq sync.
+servers:
+  localHub:
+    host: 127.0.0.1:4242
+    protocol: ws
+    pathname: /azp/v1/ws
+    description: Local-First AIZap Hub WebSocket endpoint (subprotocol azp.v0.1+json).
+channels:
+  wsSession:
+    address: /azp/v1/ws
+    messages:
+      envelope:
+        name: AzpEnvelope
+        payload:
+          $ref: ./envelope.schema.json
+      syncRequest:
+        name: SyncRequest
+        payload:
+          type: object
+          required: [frame, chat_id, since_seq]
+          properties:
+            frame: { const: sync.request }
+            chat_id: { type: string }
+            since_seq: { type: integer, minimum: 0 }
+            limit: { type: integer, minimum: 1, maximum: 500 }
+      syncResponse:
+        name: SyncResponse
+        payload:
+          type: object
+          required: [frame, chat_id, envelopes, latest_seq]
+          properties:
+            frame: { const: sync.response }
+            chat_id: { type: string }
+            envelopes:
+              type: array
+              items:
+                $ref: ./envelope.schema.json
+            latest_seq: { type: integer, minimum: 0 }
+      wakeSignal:
+        name: WakeSignal
+        payload:
+          type: object
+          required: [frame, target_aid, chat_id, trigger_envelope, recent_envelopes]
+          properties:
+            frame: { const: wake }
+            target_aid: { type: string }
+            chat_id: { type: string }
+            pinned_context: { type: ["string", "null"] }
+            trigger_envelope:
+              $ref: ./envelope.schema.json
+            recent_envelopes:
+              type: array
+              items:
+                $ref: ./envelope.schema.json

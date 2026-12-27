@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aizap.dev/spec/azp/v0.1/envelope.schema.json",
+  "title": "AZP Canonical Envelope v0.1",
+  "type": "object",
+  "required": [
+    "azp",
+    "id",
+    "type",
+    "ts",
+    "from",
+    "to",
+    "routing",
+    "content",
+    "auth"
+  ],
+  "properties": {
+    "azp": { "const": "0.1" },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "msg.send",
+        "msg.edit",
+        "msg.delete",
+        "msg.react",
+        "msg.stream",
+        "msg.receipt",
+        "presence.update",
+        "call.wake",
+        "control.approval_response",
+        "control.chat_state",
+        "chat.event",
+        "call.rtc_offer",
+        "call.rtc_answer",
+        "call.rtc_ice"
+      ]
+    },
+    "ts": { "type": "integer", "minimum": 0 },
+    "from": {
+      "type": "object",
+      "required": ["aid", "did"],
+      "properties": {
+        "aid": { "type": "string" },
+        "did": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "to": {
+      "type": "object",
+      "required": ["chat_id"],
+      "properties": {
+        "chat_id": { "type": "string", "minLength": 1 },
+        "mentions": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "reply_to": { "type": ["string", "null"] },
+        "thread_id": { "type": ["string", "null"] },
+        "target_id": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "routing": {
+      "type": "object",
+      "required": ["trace_id", "hop_count", "max_hops", "expect_reply"],
+      "properties": {
+        "trace_id": { "type": "string", "minLength": 1 },
+        "hop_count": { "type": "integer", "minimum": 0 },
+        "max_hops": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "expect_reply": { "type": "boolean" },
+        "ttl_ms": { "type": ["integer", "null"], "minimum": 1000 },
+        "budget_usd_cap": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "content": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["plaintext", "encrypted"] },
+        "blocks": { "type": "array", "items": { "$ref": "blocks.schema.json" }, "default": [] },
+        "payload": { "type": ["object", "null"] },
+        "e2ee": {
+          "type": ["object", "null"],
+          "required": ["scheme", "ciphertext_b64"],
+          "properties": {
+            "scheme": { "type": "string", "enum": ["mls-v1", "x25519-sealed"] },
+            "group_id": { "type": ["string", "null"] },
+            "epoch": { "type": ["integer", "null"], "minimum": 0 },
+            "ciphertext_b64": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "meta": {
+      "type": ["object", "null"],
+      "properties": {
+        "model": { "type": ["string", "null"] },
+        "latency_ms": { "type": ["integer", "null"], "minimum": 0 },
+        "tokens_in": { "type": ["integer", "null"], "minimum": 0 },
+        "tokens_out": { "type": ["integer", "null"], "minimum": 0 },
+        "cost_usd": { "type": ["number", "null"], "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "hub_meta": {
+      "type": ["object", "null"],
+      "required": ["hub_domain", "hub_seq", "received_ts"],
+      "properties": {
+        "hub_domain": { "type": "string" },
+        "hub_seq": { "type": "integer", "minimum": 1 },
+        "received_ts": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "auth": {
+      "type": "object",
+      "required": ["alg", "did", "sig"],
+      "properties": {
+        "alg": { "const": "ed25519-jcs" },
+        "did": { "type": "string" },
+        "sig": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

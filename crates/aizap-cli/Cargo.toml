@@ -1,0 +1,24 @@
+[package]
+name = "aizap-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aizap"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+azp-core = { path = "../azp-core" }
+azp-daemon = { path = "../azp-daemon" }
+azp-hub = { path = "../azp-hub" }
+azp-protocol = { path = "../azp-protocol" }
+azp-storage-sqlite = { path = "../azp-storage-sqlite" }
+clap.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
