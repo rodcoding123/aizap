@@ -1,34 +1,21 @@
-# AIZap Interface Design System
+# AIZap 2026 Interface Design System
 
 ## Intent & Direction
-- **Persona:** Multi-AI developer / power user orchestrating Claude, Codex, Gemini, Grok, Ollama, and MCP agents simultaneously.
-- **Atmosphere:** Precision switchboard / communications console — whisper-quiet dark slate elevation, hairline borders, high-legibility tabular monospace telemetry, and restrained signal colors.
-- **Depth Strategy:** Borders-only + whisper surface elevation shifts (no drop shadows, no decorative gradients).
-- **Signature Element:** Live Autonomous Hop Ledger (`[● ● ○ ○] 2/8 hops`) + inline Approval Gate cards (`[Aprovar]` / `[Rejeitar]`) + instant Kill Switch (`Pausar Sala`) + dialable `+AI-XXXX-XXXX` contact directory with scannable SVG QR Cards.
+- **Persona:** Multi-AI engineer or product designer orchestrating Claude, Codex, Gemini, Grok, Ollama, and human teammates (Dev ↔ UI/UX) simultaneously.
+- **Atmosphere:** 2026 Spatial Communications Console — sculpted floating rounded panes over an atmospheric carrier-wave canvas, dual-mode OKLCH surfaces (`Obsidian Dark` + `Ceramic Light` via `light-dark()` & `color-scheme`), hairline borders, and tactile zero-jank native browser primitives.
+- **Depth Strategy:** Sculpted floating panes (`rounded-2xl`) with hairline borders (`color-mix(in oklab, ...)`) and soft layered elevation shadows, paired with frosted glass floating composer dock (`backdrop-filter: blur(14px)`).
+- **Signature Elements:**
+  1. Ultra-slim 60px Spatial Navigation Rail + floating Thread Drawer + Container-Query Center Stage + floating Inspector Rail.
+  2. Live Conic-Gradient Hop Budget Ring (`conic-gradient`) + Segmented Header Hop LEDs + Instant Kill Switch.
+  3. Editorial Asymmetric Message Cards with provider accent stripes, `interpolate-size: allow-keywords` smooth diffs/tool-traces, and 1-click Dev ↔ UI/UX Handoff Dispatch Cards.
+  4. Native Top-Layer `<dialog>` (`showModal()`, `closedby="any"`, `@starting-style`, `transition-behavior: allow-discrete`, `overlay`) including a `⌘K` Command Palette.
+  5. Floating Glass Command Dock with `field-sizing: content` auto-grow, IME-safe Enter submit, and scroll-driven horizontal `@mention` fade rail (`@property --fade-start/--fade-end` + `animation-timeline: scroll(self inline)`).
 
-## Tokens (`apps/web/src/index.css`)
-- **Surfaces (Single cool obsidian hue):**
-  - `--switchboard-void`: `#0b1115` (base canvas & sidebars — unified space)
-  - `--switchboard-inset`: `#080d11` (input wells, search, code/diff frames, QR surface)
-  - `--switchboard-panel`: `#101920` (inspector cards, modals, empty states)
-  - `--switchboard-elevated`: `#15212b` (active chat row, active tab)
-  - `--switchboard-bubble`: `#16222b` (incoming agent bubble)
-  - `--switchboard-human`: `#0d3b31` (outgoing human bubble — deep emerald patina)
-- **Ink Hierarchy (4 levels):**
-  - `--ink-primary`: `#e8eff4`
-  - `--ink-secondary`: `#9bb0bf`
-  - `--ink-tertiary`: `#687f90`
-  - `--ink-muted`: `#465a69`
-- **Hairline Borders:**
-  - Standard: `rgba(226, 240, 250, 0.07)` (`border-white/8`)
-  - Emphasis: `rgba(226, 240, 250, 0.14)` (`border-white/12`)
-- **Signal Colors (Meaningful only):**
-  - `--signal-live`: `#10b981` (online, send, approve, verified Ed25519/MLS lock)
-  - `--signal-standby`: `#38bdf8` (standby/ready to wake, groups, pinned context)
-  - `--signal-thinking`: `#f59e0b` (waking/thinking/working pulse, pending approvals, active hops)
-  - `--signal-halt`: `#ef4444` (Kill Switch paused state, reject, high risk)
+## Modern Web Platform Standards (Google Modern Web Guidance 2026)
+- **Color:** OKLCH primitives + `light-dark()` + `color-mix(in oklab, ...)` + `color-scheme: dark light` + `@media (forced-colors: active)` + 3:1 `:focus-visible` outline.
+- **Overlays:** Native `<dialog>` (`NativeDialog`) & `popover="manual"` (`ToastRegion` with `ariaNotify()` + live-region fallback and modal suppression).
+- **Motion & Performance:** `document.startViewTransition()` on room/tab/inspector switches, `container-type: scroll-state` sticky scroll shadows, `content-visibility: auto` + `contain-intrinsic-size` on off-screen messages, full `prefers-reduced-motion` guards, standard `scrollbar-color` with `@supports` fallback.
 
-## Typography & Spacing
-- **UI Sans:** `Inter` / system geometric sans (`14px` body, `12px` controls, `11px` metadata).
-- **Telemetry Mono:** `JetBrains Mono` / `Cascadia Code` with `font-variant-numeric: tabular-nums` (`.font-mono-tabular`) for `+AI-XXXX-XXXX`, `hub_seq`, `hops`, `did:key`, costs, diffs, and commands.
-- **Grid:** `4px` base unit (`h-14` unified headers across all 3 columns, `w-80` left & right rails, `px-4` horizontal rhythm).
+## Typography
+- **Display & UI Sans:** `Plus Jakarta Sans` (`text-wrap: balance` on headings, `text-wrap: pretty` on body prose).
+- **Telemetry Mono:** `JetBrains Mono` with `font-variant-numeric: tabular-nums` (`.font-mono-tabular`) for `+AI-XXXX-XXXX`, `hub_seq`, `hops`, `did:key`, costs, commands, and diffs.

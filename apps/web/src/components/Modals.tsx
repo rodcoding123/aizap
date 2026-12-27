@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AdapterKind, IdentityKind, IdentityProfile, PermissionMode } from "@aizap/protocol";
-import { Bot, Plus, Phone, User, Users, X } from "lucide-react";
+import { Bot, Phone, Plus, User, Users } from "lucide-react";
+import { NativeDialog } from "./NativeDialog";
 
 export function NewAgentModal({
   open,
@@ -34,8 +35,6 @@ export function NewAgentModal({
   const [systemPrompt, setSystemPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-
-  if (!open) return null;
 
   const applyPreset = (p: string) => {
     setProvider(p);
@@ -104,47 +103,61 @@ export function NewAgentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-2xl border border-white/12 bg-[#101920] p-5">
-        <div className="flex items-center justify-between border-b border-white/8 pb-3">
-          <div className="flex items-center gap-2">
-            <Phone className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-[#e8eff4]">Novo Contato · Pessoa ou Agente +AI</h2>
-          </div>
-          <button type="button" onClick={onClose} className="text-[#687f90] hover:text-[#e8eff4]">
-            <X className="h-4 w-4" />
+    <NativeDialog
+      open={open}
+      onClose={onClose}
+      title="Novo Contato +AI"
+      subtitle="Gera um número +AI-XXXX-XXXX e identidade did:key Ed25519"
+      icon={<Phone className="h-4 w-4" />}
+      maxWidth="34rem"
+    >
+      <form onSubmit={(e) => void submit(e)} className="aizap-scroll flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setKind("agent")}
+            className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-semibold"
+            style={
+              kind === "agent"
+                ? {
+                    borderColor: "color-mix(in oklab, var(--aizap-live) 50%, transparent)",
+                    backgroundColor: "color-mix(in oklab, var(--aizap-live) 14%, transparent)",
+                    color: "var(--aizap-live)",
+                  }
+                : {
+                    borderColor: "var(--aizap-border)",
+                    backgroundColor: "var(--aizap-well)",
+                    color: "var(--aizap-ink-2)",
+                  }
+            }
+          >
+            <Bot className="h-3.5 w-3.5" /> Agente de IA
+          </button>
+          <button
+            type="button"
+            onClick={() => setKind("human")}
+            className="flex items-center justify-center gap-1.5 rounded-xl border py-2.5 font-semibold"
+            style={
+              kind === "human"
+                ? {
+                    borderColor: "color-mix(in oklab, var(--aizap-relay) 50%, transparent)",
+                    backgroundColor: "color-mix(in oklab, var(--aizap-relay) 14%, transparent)",
+                    color: "var(--aizap-relay)",
+                  }
+                : {
+                    borderColor: "var(--aizap-border)",
+                    backgroundColor: "var(--aizap-well)",
+                    color: "var(--aizap-ink-2)",
+                  }
+            }
+          >
+            <User className="h-3.5 w-3.5" /> Pessoa / Colega (UI/UX, Dev)
           </button>
         </div>
 
-        <form onSubmit={submit} className="mt-4 space-y-3.5 text-xs">
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setKind("agent")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
-                kind === "agent"
-                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                  : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
-              }`}
-            >
-              <Bot className="h-3.5 w-3.5" /> Agente de IA
-            </button>
-            <button
-              type="button"
-              onClick={() => setKind("human")}
-              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 font-medium ${
-                kind === "human"
-                  ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
-                  : "border-white/8 bg-[#080d11] text-[#9bb0bf]"
-              }`}
-            >
-              <User className="h-3.5 w-3.5" /> Pessoa / Colega (UI/UX, Dev)
-            </button>
-          </div>
-
-          {kind === "agent" && (
+        {kind === "agent" && (
           <div>
-            <label className="mb-1.5 block text-[#9bb0bf]">Provedor</label>
+            <span className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">Provedor</span>
             <div className="grid grid-cols-3 gap-1.5">
               {[
                 ["anthropic", "Claude"],
@@ -158,139 +171,192 @@ export function NewAgentModal({
                   key={id}
                   type="button"
                   onClick={() => applyPreset(id)}
-                  className={`rounded-lg border px-2.5 py-2 text-left font-medium transition ${
+                  className="rounded-xl border px-2.5 py-2 text-left font-medium"
+                  style={
                     provider === id
-                      ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                      : "border-white/8 bg-[#080d11] text-[#9bb0bf] hover:border-white/15"
-                  }`}
+                      ? {
+                          borderColor: "color-mix(in oklab, var(--aizap-live) 50%, transparent)",
+                          backgroundColor: "color-mix(in oklab, var(--aizap-live) 14%, transparent)",
+                          color: "var(--aizap-live)",
+                        }
+                      : {
+                          borderColor: "var(--aizap-border)",
+                          backgroundColor: "var(--aizap-well)",
+                          color: "var(--aizap-ink-2)",
+                        }
+                  }
                 >
                   {label}
                 </button>
               ))}
             </div>
           </div>
-          )}
+        )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Nome de Exibição</label>
-              <input
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder={kind === "human" ? "ex: Patrícia Kruschke" : "ex: Claude QA"}
-                className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Handle (@) {kind === "human" ? "(auto se vazio)" : ""}</label>
-              <input
-                required={kind === "agent"}
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                placeholder={kind === "human" ? "patricia-kruschke" : "ex: claude-qa"}
-                className="font-mono-tabular w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {kind === "agent" && (
-          <>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Adaptador ("SIM Card")</label>
-              <div className="flex gap-1">
-                {(["cli-daemon", "api", "mcp"] as AdapterKind[]).map((ad) => (
-                  <button
-                    key={ad}
-                    type="button"
-                    onClick={() => setAdapter(ad)}
-                    className={`flex-1 rounded-md border px-2 py-1.5 font-mono-tabular text-[11px] ${
-                      adapter === ad
-                        ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
-                        : "border-white/8 bg-[#080d11] text-[#687f90]"
-                    }`}
-                  >
-                    {ad}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Modelo</label>
-              <input
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="font-mono-tabular w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Workspace (cwd)</label>
-              <input
-                value={workspace}
-                onChange={(e) => setWorkspace(e.target.value)}
-                className="font-mono-tabular w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[#9bb0bf]">Permissão Padrão</label>
-              <div className="flex gap-1">
-                {(["ask-in-chat", "read-only", "autonomous"] as PermissionMode[]).map((pm) => (
-                  <button
-                    key={pm}
-                    type="button"
-                    onClick={() => setPermissionMode(pm)}
-                    className={`flex-1 rounded-md border px-1.5 py-1.5 text-[10px] ${
-                      permissionMode === pm
-                        ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
-                        : "border-white/8 bg-[#080d11] text-[#687f90]"
-                    }`}
-                  >
-                    {pm === "ask-in-chat" ? "Aprovar" : pm === "read-only" ? "Leitura" : "Auto"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="mb-1 block text-[#9bb0bf]">Prompt de Papel (opcional)</label>
-            <textarea
-              rows={2}
-              value={systemPrompt}
-              onChange={(e) => setSystemPrompt(e.target.value)}
-              placeholder="Ex: Revise diffs focando em segurança, race conditions e testes."
-              className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
+            <label htmlFor="na-name" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+              Nome de Exibição
+            </label>
+            <input
+              id="na-name"
+              autoFocus
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder={kind === "human" ? "ex: Patrícia Kruschke" : "ex: Claude QA"}
+              className="aizap-well w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)] placeholder-[var(--aizap-ink-4)]"
             />
           </div>
-          </>
-          )}
-
-          {err && <div className="rounded-lg bg-rose-500/15 px-3 py-2 text-rose-300">{err}</div>}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-white/10 px-4 py-2 text-[#9bb0bf] hover:bg-white/5"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex items-center gap-1.5 rounded-lg bg-[#10b981] px-4 py-2 font-semibold text-[#052019] hover:bg-emerald-400 disabled:opacity-50"
-            >
-              <Plus className="h-3.5 w-3.5" /> {busy ? "Registrando..." : "Criar Contato +AI"}
-            </button>
+          <div>
+            <label htmlFor="na-handle" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+              Handle (@) {kind === "human" ? "(auto se vazio)" : ""}
+            </label>
+            <input
+              id="na-handle"
+              required={kind === "agent"}
+              value={handle}
+              onChange={(e) => setHandle(e.target.value)}
+              placeholder={kind === "human" ? "patricia-kruschke" : "ex: claude-qa"}
+              className="aizap-well font-mono-tabular w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)] placeholder-[var(--aizap-ink-4)]"
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        {kind === "agent" && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <span className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">Adaptador (“SIM Card”)</span>
+                <div className="flex gap-1">
+                  {(["cli-daemon", "api", "mcp"] as AdapterKind[]).map((ad) => (
+                    <button
+                      key={ad}
+                      type="button"
+                      onClick={() => setAdapter(ad)}
+                      className="font-mono-tabular flex-1 rounded-lg border px-2 py-2 text-[10.5px] font-medium"
+                      style={
+                        adapter === ad
+                          ? {
+                              borderColor: "color-mix(in oklab, var(--aizap-relay) 50%, transparent)",
+                              backgroundColor: "color-mix(in oklab, var(--aizap-relay) 14%, transparent)",
+                              color: "var(--aizap-relay)",
+                            }
+                          : {
+                              borderColor: "var(--aizap-border)",
+                              backgroundColor: "var(--aizap-well)",
+                              color: "var(--aizap-ink-3)",
+                            }
+                      }
+                    >
+                      {ad}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="na-model" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+                  Modelo
+                </label>
+                <input
+                  id="na-model"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  className="aizap-well font-mono-tabular w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="na-cwd" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+                  Workspace (cwd)
+                </label>
+                <input
+                  id="na-cwd"
+                  value={workspace}
+                  onChange={(e) => setWorkspace(e.target.value)}
+                  className="aizap-well font-mono-tabular w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)]"
+                />
+              </div>
+              <div>
+                <span className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">Permissão Padrão</span>
+                <div className="flex gap-1">
+                  {(["ask-in-chat", "read-only", "autonomous"] as PermissionMode[]).map((pm) => (
+                    <button
+                      key={pm}
+                      type="button"
+                      onClick={() => setPermissionMode(pm)}
+                      className="flex-1 rounded-lg border px-1.5 py-2 text-[10.5px] font-medium"
+                      style={
+                        permissionMode === pm
+                          ? {
+                              borderColor: "color-mix(in oklab, var(--aizap-thinking) 50%, transparent)",
+                              backgroundColor: "color-mix(in oklab, var(--aizap-thinking) 14%, transparent)",
+                              color: "var(--aizap-thinking)",
+                            }
+                          : {
+                              borderColor: "var(--aizap-border)",
+                              backgroundColor: "var(--aizap-well)",
+                              color: "var(--aizap-ink-3)",
+                            }
+                      }
+                    >
+                      {pm === "ask-in-chat" ? "Aprovar" : pm === "read-only" ? "Leitura" : "Auto"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="na-sys" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+                Prompt de Papel (opcional)
+              </label>
+              <textarea
+                id="na-sys"
+                rows={2}
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                placeholder="Ex: Revise diffs focando em segurança, race conditions e testes."
+                className="aizap-well aizap-autogrow w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)] placeholder-[var(--aizap-ink-4)]"
+              />
+            </div>
+          </>
+        )}
+
+        {err && (
+          <div
+            className="rounded-xl px-3 py-2"
+            style={{
+              backgroundColor: "color-mix(in oklab, var(--aizap-halt) 14%, transparent)",
+              color: "var(--aizap-halt)",
+            }}
+          >
+            {err}
+          </div>
+        )}
+
+        <div className="flex justify-end gap-2 border-t pt-3" style={{ borderColor: "var(--aizap-border)" }}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border px-4 py-2 font-medium text-[var(--aizap-ink-2)]"
+            style={{ borderColor: "var(--aizap-border-strong)" }}
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-semibold disabled:opacity-50"
+            style={{ backgroundColor: "var(--aizap-live)", color: "var(--aizap-live-ink)" }}
+          >
+            <Plus className="h-3.5 w-3.5" /> {busy ? "Registrando..." : "Criar Contato +AI"}
+          </button>
+        </div>
+      </form>
+    </NativeDialog>
   );
 }
 
@@ -318,8 +384,6 @@ export function NewGroupModal({
   const [maxHops, setMaxHops] = useState(8);
   const [busy, setBusy] = useState(false);
 
-  if (!open) return null;
-
   const agents = identities.filter((i) => i.aid !== selfAid);
   const toggle = (aid: string) =>
     setSelected((prev) => (prev.includes(aid) ? prev.filter((x) => x !== aid) : [...prev, aid]));
@@ -344,93 +408,112 @@ export function NewGroupModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-white/12 bg-[#101920] p-5">
-        <div className="flex items-center justify-between border-b border-white/8 pb-3">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-sky-400" />
-            <h2 className="text-sm font-semibold text-[#e8eff4]">Novo Grupo / War Room</h2>
-          </div>
-          <button type="button" onClick={onClose} className="text-[#687f90] hover:text-[#e8eff4]">
-            <X className="h-4 w-4" />
-          </button>
+    <NativeDialog
+      open={open}
+      onClose={onClose}
+      title="Novo War Room / Grupo"
+      subtitle="Orquestre múltiplos agentes com guardrails anti-loop e contexto compartilhado"
+      icon={<Users className="h-4 w-4" />}
+      maxWidth="30rem"
+    >
+      <form onSubmit={(e) => void submit(e)} className="aizap-scroll flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+        <div>
+          <label htmlFor="ng-title" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+            Nome da Sala
+          </label>
+          <input
+            id="ng-title"
+            autoFocus
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="ex: #deploy-backend"
+            className="aizap-well w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)] placeholder-[var(--aizap-ink-4)]"
+          />
         </div>
 
-        <form onSubmit={submit} className="mt-4 space-y-3.5 text-xs">
-          <div>
-            <label className="mb-1 block text-[#9bb0bf]">Nome da Sala</label>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="ex: #deploy-backend"
-              className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-            />
+        <div>
+          <span className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">Participantes</span>
+          <div className="flex flex-wrap gap-1.5">
+            {agents.map((a) => {
+              const active = selected.includes(a.aid);
+              return (
+                <button
+                  key={a.aid}
+                  type="button"
+                  onClick={() => toggle(a.aid)}
+                  className="font-mono-tabular rounded-full border px-3 py-1.5 text-[11px] font-medium"
+                  style={
+                    active
+                      ? {
+                          borderColor: "color-mix(in oklab, var(--aizap-live) 50%, transparent)",
+                          backgroundColor: "color-mix(in oklab, var(--aizap-live) 15%, transparent)",
+                          color: "var(--aizap-live)",
+                        }
+                      : {
+                          borderColor: "var(--aizap-border)",
+                          backgroundColor: "var(--aizap-well)",
+                          color: "var(--aizap-ink-2)",
+                        }
+                  }
+                >
+                  @{a.aid.split("@")[0]}
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          <div>
-            <label className="mb-1.5 block text-[#9bb0bf]">Agentes Participantes</label>
-            <div className="flex flex-wrap gap-1.5">
-              {agents.map((a) => {
-                const active = selected.includes(a.aid);
-                return (
-                  <button
-                    key={a.aid}
-                    type="button"
-                    onClick={() => toggle(a.aid)}
-                    className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                      active
-                        ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                        : "border-white/10 bg-[#080d11] text-[#9bb0bf] hover:border-white/20"
-                    }`}
-                  >
-                    @{a.aid.split("@")[0]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        <div>
+          <label htmlFor="ng-pin" className="mb-1.5 block font-medium text-[var(--aizap-ink-2)]">
+            Contexto Fixado (injetado ao acordar)
+          </label>
+          <textarea
+            id="ng-pin"
+            rows={2}
+            value={pinned}
+            onChange={(e) => setPinned(e.target.value)}
+            className="aizap-well aizap-autogrow w-full rounded-xl px-3 py-2 text-[var(--aizap-ink-1)]"
+          />
+        </div>
 
-          <div>
-            <label className="mb-1 block text-[#9bb0bf]">Contexto Fixado (injetado ao acordar)</label>
-            <textarea
-              rows={2}
-              value={pinned}
-              onChange={(e) => setPinned(e.target.value)}
-              className="w-full rounded-lg border border-white/10 bg-[#080d11] px-3 py-2 text-[#e8eff4] focus:border-emerald-400/60 focus:outline-none"
-            />
-          </div>
+        <div>
+          <label htmlFor="ng-hops" className="mb-1.5 flex items-center justify-between font-medium text-[var(--aizap-ink-2)]">
+            <span>Limite de Saltos Autônomos (max_hops)</span>
+            <span className="font-mono-tabular font-semibold" style={{ color: "var(--aizap-live)" }}>
+              {maxHops} hops
+            </span>
+          </label>
+          <input
+            id="ng-hops"
+            type="range"
+            min={1}
+            max={20}
+            value={maxHops}
+            onChange={(e) => setMaxHops(Number(e.target.value))}
+            className="w-full"
+          />
+        </div>
 
-          <div>
-            <label className="mb-1 block text-[#9bb0bf]">Limite de Saltos Autônomos (max_hops): {maxHops}</label>
-            <input
-              type="range"
-              min={1}
-              max={20}
-              value={maxHops}
-              onChange={(e) => setMaxHops(Number(e.target.value))}
-              className="w-full accent-[#10b981]"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-white/10 px-4 py-2 text-[#9bb0bf] hover:bg-white/5"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={busy || selected.length === 0}
-              className="rounded-lg bg-[#10b981] px-4 py-2 font-semibold text-[#052019] hover:bg-emerald-400 disabled:opacity-50"
-            >
-              {busy ? "Criando..." : "Criar Grupo"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <div className="flex justify-end gap-2 border-t pt-3" style={{ borderColor: "var(--aizap-border)" }}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border px-4 py-2 font-medium text-[var(--aizap-ink-2)]"
+            style={{ borderColor: "var(--aizap-border-strong)" }}
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={busy || selected.length === 0}
+            className="rounded-xl px-4 py-2 font-semibold disabled:opacity-50"
+            style={{ backgroundColor: "var(--aizap-live)", color: "var(--aizap-live-ink)" }}
+          >
+            {busy ? "Criando..." : "Criar Grupo"}
+          </button>
+        </div>
+      </form>
+    </NativeDialog>
   );
 }

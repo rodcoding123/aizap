@@ -1,37 +1,42 @@
 import type { IdentityProfile, PresenceStatus } from "@aizap/protocol";
 
-const PROVIDER_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
-  anthropic: { bg: "bg-amber-500/15 border-amber-400/30", fg: "text-amber-300", label: "CL" },
-  claude: { bg: "bg-amber-500/15 border-amber-400/30", fg: "text-amber-300", label: "CL" },
-  openai: { bg: "bg-emerald-500/15 border-emerald-400/30", fg: "text-emerald-300", label: "CX" },
-  codex: { bg: "bg-emerald-500/15 border-emerald-400/30", fg: "text-emerald-300", label: "CX" },
-  google: { bg: "bg-sky-500/15 border-sky-400/30", fg: "text-sky-300", label: "GM" },
-  gemini: { bg: "bg-sky-500/15 border-sky-400/30", fg: "text-sky-300", label: "GM" },
-  xai: { bg: "bg-zinc-200/15 border-zinc-300/30", fg: "text-zinc-100", label: "GK" },
-  grok: { bg: "bg-zinc-200/15 border-zinc-300/30", fg: "text-zinc-100", label: "GK" },
-  ollama: { bg: "bg-violet-500/15 border-violet-400/30", fg: "text-violet-300", label: "OL" },
-  mcp: { bg: "bg-cyan-500/15 border-cyan-400/30", fg: "text-cyan-300", label: "MC" },
-  demo: { bg: "bg-teal-500/15 border-teal-400/30", fg: "text-teal-300", label: "AI" },
-  human: { bg: "bg-emerald-600/25 border-emerald-400/40", fg: "text-emerald-200", label: "VC" },
+const PROVIDER_ACCENT: Record<string, { hue: string; label: string }> = {
+  anthropic: { hue: "oklch(75% 0.15 68)", label: "CL" },
+  claude: { hue: "oklch(75% 0.15 68)", label: "CL" },
+  openai: { hue: "var(--aizap-live)", label: "CX" },
+  codex: { hue: "var(--aizap-live)", label: "CX" },
+  google: { hue: "var(--aizap-relay)", label: "GM" },
+  gemini: { hue: "var(--aizap-relay)", label: "GM" },
+  xai: { hue: "var(--aizap-ink-2)", label: "GK" },
+  grok: { hue: "var(--aizap-ink-2)", label: "GK" },
+  ollama: { hue: "oklch(72% 0.15 292)", label: "OL" },
+  mcp: { hue: "oklch(74% 0.13 205)", label: "MC" },
+  demo: { hue: "oklch(73% 0.13 182)", label: "AI" },
+  human: { hue: "var(--aizap-live)", label: "VC" },
 };
 
-export function presenceColor(status?: PresenceStatus): { dot: string; label: string; pulse?: boolean } {
+export function providerAccentColor(profile?: IdentityProfile): string {
+  const key = (profile?.provider ?? profile?.kind ?? "demo").toLowerCase();
+  return (PROVIDER_ACCENT[key] ?? PROVIDER_ACCENT.demo).hue;
+}
+
+export function presenceColor(status?: PresenceStatus): { color: string; label: string; pulse?: boolean } {
   switch (status) {
     case "online":
-      return { dot: "bg-[#10b981]", label: "Online" };
+      return { color: "var(--aizap-live)", label: "Online" };
     case "standby":
-      return { dot: "bg-[#38bdf8]", label: "Standby" };
+      return { color: "var(--aizap-relay)", label: "Standby" };
     case "waking":
     case "thinking":
-      return { dot: "bg-[#f59e0b]", label: "Pensando...", pulse: true };
+      return { color: "var(--aizap-thinking)", label: "Pensando...", pulse: true };
     case "working":
-      return { dot: "bg-[#f59e0b]", label: "Executando...", pulse: true };
+      return { color: "var(--aizap-thinking)", label: "Executando...", pulse: true };
     case "awaiting_approval":
-      return { dot: "bg-[#ef4444]", label: "Aguardando aprovação", pulse: true };
+      return { color: "var(--aizap-halt)", label: "Aguardando aprovação", pulse: true };
     case "paused":
-      return { dot: "bg-zinc-500", label: "Pausado" };
+      return { color: "var(--aizap-ink-4)", label: "Pausado" };
     default:
-      return { dot: "bg-zinc-600", label: "Offline" };
+      return { color: "var(--aizap-ink-4)", label: "Offline" };
   }
 }
 
@@ -42,37 +47,50 @@ export function ProviderAvatar({
 }: {
   profile?: IdentityProfile;
   status?: PresenceStatus;
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
 }) {
   const key = (profile?.provider ?? profile?.kind ?? "demo").toLowerCase();
-  const style = PROVIDER_STYLE[key] ?? PROVIDER_STYLE.demo;
+  const meta = PROVIDER_ACCENT[key] ?? PROVIDER_ACCENT.demo;
   const initials =
     profile?.display_name
       ?.split(/\s+/)
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() ?? "")
-      .join("") || style.label;
+      .join("") || meta.label;
 
   const sizeClass =
-    size === "sm"
-      ? "h-8 w-8 text-[11px]"
-      : size === "lg"
-        ? "h-12 w-12 text-sm"
-        : "h-10 w-10 text-xs";
+    size === "xs"
+      ? "h-6 w-6 rounded-lg text-[10px]"
+      : size === "sm"
+        ? "h-8 w-8 rounded-xl text-[11px]"
+        : size === "lg"
+          ? "h-12 w-12 rounded-2xl text-sm"
+          : "h-10 w-10 rounded-xl text-xs";
 
+  const dotSize = size === "xs" ? "h-2 w-2" : "h-2.5 w-2.5";
   const dotInfo = status ? presenceColor(status) : null;
 
   return (
     <div className="relative shrink-0">
       <div
-        className={`${sizeClass} ${style.bg} ${style.fg} font-mono-tabular flex items-center justify-center rounded-full border font-semibold tracking-tight select-none`}
+        className={`${sizeClass} font-mono-tabular flex items-center justify-center border font-semibold tracking-tight select-none`}
+        style={{
+          backgroundColor: `color-mix(in oklab, ${meta.hue} 15%, var(--aizap-surface-raised))`,
+          borderColor: `color-mix(in oklab, ${meta.hue} 34%, var(--aizap-border))`,
+          color: meta.hue,
+        }}
       >
         {initials}
       </div>
       {dotInfo && (
         <span
           title={dotInfo.label}
-          className={`absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-[#0b1115] ${dotInfo.dot} ${dotInfo.pulse ? "animate-carrier" : ""}`}
+          aria-label={dotInfo.label}
+          className={`absolute -right-0.5 -bottom-0.5 ${dotSize} rounded-full border-2 ${dotInfo.pulse ? "animate-carrier" : ""}`}
+          style={{
+            backgroundColor: dotInfo.color,
+            borderColor: "var(--aizap-surface)",
+          }}
         />
       )}
     </div>

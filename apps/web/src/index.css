@@ -1,22 +1,152 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   AIZap 2026 Design System — Precision Spatial Switchboard
+   Built with OKLCH, light-dark(), color-mix(in oklab), Top-Layer <dialog>,
+   Container Queries, Scroll-State Hints, View Transitions & field-sizing.
+   ============================================================================ */
+
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 :root {
-  --switchboard-void: #0b1115;
-  --switchboard-panel: #101920;
-  --switchboard-elevated: #15212b;
-  --switchboard-bubble: #16222b;
-  --switchboard-human: #0d3b31;
-  --switchboard-inset: #080d11;
-  --ink-primary: #e8eff4;
-  --ink-secondary: #9bb0bf;
-  --ink-tertiary: #687f90;
-  --ink-muted: #465a69;
-  --hairline: rgba(226, 240, 250, 0.07);
-  --hairline-strong: rgba(226, 240, 250, 0.14);
-  --signal-live: #10b981;
-  --signal-standby: #38bdf8;
-  --signal-thinking: #f59e0b;
-  --signal-halt: #ef4444;
+  /* Opt-in to smooth intrinsic height/width animations (progressive enhancement) */
+  interpolate-size: allow-keywords;
+
+  /* Default to dark switchboard; overridable via data-theme="light"|"dark"|"system" */
+  color-scheme: dark light;
+
+  /* Gradient interpolation helper (safe fallback on pre-2024 engines) */
+  --in-oklab: ;
+
+  /* ---- Raw Light & Dark OKLCH Primitives ---- */
+  --canvas-dark: oklch(13.5% 0.014 246);
+  --canvas-light: oklch(96.5% 0.006 240);
+
+  --surface-dark: oklch(16.8% 0.016 246);
+  --surface-light: oklch(99.2% 0.003 240);
+
+  --surface-raised-dark: oklch(20.6% 0.018 246);
+  --surface-raised-light: oklch(95.2% 0.008 242);
+
+  --well-dark: oklch(11.4% 0.013 246);
+  --well-light: oklch(93.8% 0.009 242);
+
+  --bubble-agent-dark: oklch(18.6% 0.016 246);
+  --bubble-agent-light: oklch(99.6% 0.002 240);
+
+  --bubble-self-dark: oklch(23.5% 0.044 166);
+  --bubble-self-light: oklch(93.8% 0.036 164);
+
+  --ink-1-dark: oklch(95.2% 0.008 236);
+  --ink-1-light: oklch(18.5% 0.018 248);
+
+  --ink-2-dark: oklch(76.5% 0.018 236);
+  --ink-2-light: oklch(39.5% 0.02 245);
+
+  --ink-3-dark: oklch(59.5% 0.02 238);
+  --ink-3-light: oklch(51.5% 0.018 244);
+
+  --ink-4-dark: oklch(46.5% 0.016 240);
+  --ink-4-light: oklch(63% 0.014 244);
+
+  /* Signal palette — WCAG 4.5:1 text / 3:1 UI boundaries */
+  --signal-live-dark: oklch(74% 0.165 162);
+  --signal-live-light: oklch(48% 0.145 162);
+  --signal-live-ink-dark: oklch(16% 0.04 165);
+  --signal-live-ink-light: oklch(98.5% 0.006 165);
+
+  --signal-relay-dark: oklch(76% 0.13 224);
+  --signal-relay-light: oklch(47% 0.135 232);
+
+  --signal-thinking-dark: oklch(80% 0.155 78);
+  --signal-thinking-light: oklch(54% 0.15 68);
+
+  --signal-halt-dark: oklch(68% 0.185 20);
+  --signal-halt-light: oklch(50% 0.19 22);
+
+  /* ---- Fallback mappings (browsers without light-dark()) ---- */
+  --aizap-canvas: var(--canvas-dark);
+  --aizap-surface: var(--surface-dark);
+  --aizap-surface-raised: var(--surface-raised-dark);
+  --aizap-well: var(--well-dark);
+  --aizap-bubble-agent: var(--bubble-agent-dark);
+  --aizap-bubble-self: var(--bubble-self-dark);
+  --aizap-ink-1: var(--ink-1-dark);
+  --aizap-ink-2: var(--ink-2-dark);
+  --aizap-ink-3: var(--ink-3-dark);
+  --aizap-ink-4: var(--ink-4-dark);
+  --aizap-live: var(--signal-live-dark);
+  --aizap-live-ink: var(--signal-live-ink-dark);
+  --aizap-relay: var(--signal-relay-dark);
+  --aizap-thinking: var(--signal-thinking-dark);
+  --aizap-halt: var(--signal-halt-dark);
+  --aizap-border: oklch(92% 0.014 236 / 0.09);
+  --aizap-border-strong: oklch(92% 0.014 236 / 0.18);
+  --aizap-border-subtle: oklch(92% 0.014 236 / 0.055);
+  --aizap-shadow-panel: 0 1px 0 0 oklch(100% 0 0 / 0.04) inset, 0 10px 30px -12px oklch(0% 0 0 / 0.55);
+  --aizap-shadow-dock: 0 1px 0 0 oklch(100% 0.01 230 / 0.06) inset, 0 18px 40px -16px oklch(0% 0 0 / 0.7);
+  --aizap-scrollbar-thumb: oklch(58% 0.02 238 / 0.48);
+  --aizap-scrollbar-track: transparent;
+  --aizap-ambient-a: oklch(72% 0.15 162 / 0.075);
+  --aizap-ambient-b: oklch(74% 0.13 224 / 0.055);
+
+  @supports (color: light-dark(white, black)) {
+    --aizap-canvas: light-dark(var(--canvas-light), var(--canvas-dark));
+    --aizap-surface: light-dark(var(--surface-light), var(--surface-dark));
+    --aizap-surface-raised: light-dark(var(--surface-raised-light), var(--surface-raised-dark));
+    --aizap-well: light-dark(var(--well-light), var(--well-dark));
+    --aizap-bubble-agent: light-dark(var(--bubble-agent-light), var(--bubble-agent-dark));
+    --aizap-bubble-self: light-dark(var(--bubble-self-light), var(--bubble-self-dark));
+    --aizap-ink-1: light-dark(var(--ink-1-light), var(--ink-1-dark));
+    --aizap-ink-2: light-dark(var(--ink-2-light), var(--ink-2-dark));
+    --aizap-ink-3: light-dark(var(--ink-3-light), var(--ink-3-dark));
+    --aizap-ink-4: light-dark(var(--ink-4-light), var(--ink-4-dark));
+    --aizap-live: light-dark(var(--signal-live-light), var(--signal-live-dark));
+    --aizap-live-ink: light-dark(var(--signal-live-ink-light), var(--signal-live-ink-dark));
+    --aizap-relay: light-dark(var(--signal-relay-light), var(--signal-relay-dark));
+    --aizap-thinking: light-dark(var(--signal-thinking-light), var(--signal-thinking-dark));
+    --aizap-halt: light-dark(var(--signal-halt-light), var(--signal-halt-dark));
+    --aizap-border: light-dark(oklch(22% 0.02 246 / 0.11), oklch(92% 0.014 236 / 0.095));
+    --aizap-border-strong: light-dark(oklch(22% 0.02 246 / 0.22), oklch(92% 0.014 236 / 0.2));
+    --aizap-border-subtle: light-dark(oklch(22% 0.02 246 / 0.06), oklch(92% 0.014 236 / 0.055));
+    --aizap-scrollbar-thumb: light-dark(oklch(45% 0.02 244 / 0.45), oklch(60% 0.02 238 / 0.48));
+    --aizap-ambient-a: light-dark(oklch(62% 0.14 162 / 0.07), oklch(72% 0.15 162 / 0.075));
+    --aizap-ambient-b: light-dark(oklch(62% 0.12 228 / 0.06), oklch(74% 0.13 224 / 0.055));
+  }
+
+  accent-color: var(--aizap-live);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --aizap-shadow-panel: 0 1px 0 0 oklch(100% 0 0 / 0.04) inset, 0 10px 30px -12px oklch(0% 0 0 / 0.55);
+  --aizap-shadow-dock: 0 1px 0 0 oklch(100% 0.01 230 / 0.06) inset, 0 18px 40px -16px oklch(0% 0 0 / 0.72);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --aizap-shadow-panel: 0 1px 2px oklch(20% 0.02 246 / 0.05), 0 10px 26px -14px oklch(20% 0.02 246 / 0.12);
+  --aizap-shadow-dock: 0 2px 6px oklch(20% 0.02 246 / 0.06), 0 16px 36px -14px oklch(20% 0.02 246 / 0.16);
+}
+
+html[data-theme="system"] {
+  color-scheme: light dark;
 }
 
 * {
@@ -28,9 +158,53 @@ body,
 #root {
   height: 100%;
   margin: 0;
-  background-color: var(--switchboard-void);
-  color: var(--ink-primary);
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-color: var(--aizap-canvas);
+  color: var(--aizap-ink-1);
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  text-rendering: optimizeLegibility;
+}
+
+/* Precision atmospheric backdrop (subtle carrier-wave top glow + micro dot matrix) */
+.aizap-shell {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--aizap-canvas);
+  background-image:
+    radial-gradient(60% 42% at 50% -10%, var(--aizap-ambient-a), transparent 72%),
+    radial-gradient(45% 38% at 92% 8%, var(--aizap-ambient-b), transparent 70%);
+}
+
+/* Elevated sculpted floating pane */
+.aizap-pane {
+  background-color: var(--aizap-surface);
+  border: 1px solid var(--aizap-border);
+  box-shadow: var(--aizap-shadow-panel);
+}
+
+.aizap-well {
+  background-color: var(--aizap-well);
+  border: 1px solid var(--aizap-border);
+}
+
+.aizap-dock {
+  background-color: color-mix(in oklab, var(--aizap-surface) 92%, transparent);
+  border: 1px solid var(--aizap-border-strong);
+  box-shadow: var(--aizap-shadow-dock);
+  backdrop-filter: blur(14px);
+}
+
+/* Typography utilities (Google improve-text-layout-and-legibility) */
+h1,
+h2,
+h3,
+h4,
+.text-balance-title {
+  text-wrap: balance;
+}
+
+p,
+.text-pretty-body {
+  text-wrap: pretty;
 }
 
 .font-mono-tabular {
@@ -38,35 +212,413 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Container queries for adaptive center stage & inspector */
+.aizap-room-container {
+  container-type: inline-size;
+  container-name: room;
 }
 
-::-webkit-scrollbar-track {
+.aizap-header-e2ee,
+.aizap-header-hops,
+.aizap-header-avatars {
+  display: none;
+}
+
+@container room (min-width: 560px) {
+  .aizap-header-e2ee {
+    display: inline-flex;
+  }
+}
+
+@container room (min-width: 720px) {
+  .aizap-header-hops {
+    display: flex;
+  }
+}
+
+@container room (min-width: 860px) {
+  .aizap-header-avatars {
+    display: flex;
+  }
+}
+
+/* ---- Modern Scrollbar Styling (Standard + @supports fallback) ---- */
+.aizap-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--aizap-scrollbar-thumb) var(--aizap-scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .aizap-scroll {
+    scrollbar-width: auto;
+  }
+  .aizap-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .aizap-scroll::-webkit-scrollbar-track {
+    background: var(--aizap-scrollbar-track);
+  }
+  .aizap-scroll::-webkit-scrollbar-thumb {
+    background: var(--aizap-scrollbar-thumb);
+    border-radius: 999px;
+  }
+}
+
+/* ---- Vertical Scrollability Affordance Shadows (scroll-state + fallback) ---- */
+.aizap-feed-scroll {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  container-type: scroll-state;
+  scrollbar-width: thin;
+  scrollbar-color: var(--aizap-scrollbar-thumb) var(--aizap-scrollbar-track);
+}
+
+.aizap-feed-scroll::before,
+.aizap-feed-scroll::after {
+  content: "";
+  display: block;
+  position: sticky;
+  block-size: 1rem;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.aizap-feed-scroll::before {
+  inset-block-start: 0;
+  margin-block-end: -1rem;
+  background: radial-gradient(farthest-side at 50% 0, oklch(0% 0 0 / 0.24), transparent);
+}
+
+.aizap-feed-scroll::after {
+  inset-block-end: 0;
+  margin-block-start: -1rem;
+  background: radial-gradient(farthest-side at 50% 100%, oklch(0% 0 0 / 0.24), transparent);
+}
+
+@container scroll-state(scrollable: block-start) {
+  .aizap-feed-scroll::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: block-end) {
+  .aizap-feed-scroll::after {
+    opacity: 1;
+  }
+}
+
+@supports not (container-type: scroll-state) {
+  @supports (animation-timeline: scroll()) {
+    .aizap-feed-scroll::before,
+    .aizap-feed-scroll::after {
+      animation: aizap-scroll-shadow linear both;
+      animation-timeline: scroll();
+    }
+    .aizap-feed-scroll::before {
+      animation-range: 0 2rem;
+    }
+    .aizap-feed-scroll::after {
+      animation-direction: reverse;
+      animation-range: calc(100% - 2rem) 100%;
+    }
+  }
+}
+
+@keyframes aizap-scroll-shadow {
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- Horizontal Chip Rail Fade (Scroll-Driven Mask + Scroll Snap) ---- */
+.aizap-chip-rail {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 1.5rem;
+  scrollbar-width: none;
+  --fade-size: 2rem;
+}
+
+.aizap-chip-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.aizap-chip-rail > * {
+  scroll-snap-align: start;
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .aizap-chip-rail {
+    mask:
+      linear-gradient(black, black) border-box subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat border-box,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat border-box;
+    animation: aizap-fade-start linear both, aizap-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+}
+
+@keyframes aizap-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes aizap-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}
+
+/* ---- Auto-growing Textarea (field-sizing: content) ---- */
+.aizap-autogrow {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 1.5lh;
+  max-block-size: 8lh;
+  resize: none;
+}
+
+.aizap-autogrow-pin {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 3lh;
+  max-block-size: 8lh;
+  resize: none;
+}
+
+/* ---- Off-screen message rendering optimization (content-visibility: auto) ---- */
+.aizap-msg-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 116px;
+}
+
+/* ---- Collapsible Diff & Tool Trace smooth intrinsic sizing ---- */
+.aizap-expandable {
+  overflow: hidden;
+  transition: block-size 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aizap-expandable {
+    transition: none !important;
+  }
+}
+
+/* ---- Natural Interactive States + 3:1 Focus Visibility (WCAG 1.4.11) ---- */
+:where(button, a, [role="button"]) {
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out,
+    box-shadow 140ms ease-out,
+    scale 140ms ease-out;
+}
+
+:where(button:not(:disabled)):active {
+  @media (prefers-reduced-motion: no-preference) {
+    scale: 0.97;
+  }
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--aizap-live);
+  outline-offset: 2px;
+}
+
+/* Card-hover reveal actions that also remain keyboard & touch reachable */
+.aizap-reveal-actions {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.aizap-reveal-host:hover .aizap-reveal-actions,
+.aizap-reveal-host:focus-within .aizap-reveal-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .aizap-reveal-actions {
+    opacity: 1;
+  }
+}
+
+/* ---- Native Top-Layer <dialog> with @starting-style & allow-discrete ---- */
+dialog.aizap-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--aizap-border-strong);
+  border-radius: 1.25rem;
+  background-color: var(--aizap-surface);
+  color: var(--aizap-ink-1);
+  box-shadow: 0 28px 80px -18px oklch(0% 0 0 / 0.65), 0 0 0 1px oklch(100% 0 0 / 0.04) inset;
+  max-width: min(calc(100vw - 2rem), var(--dialog-max-w, 34rem));
+  width: 100%;
+  max-height: min(90dvh, 840px);
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+dialog.aizap-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.aizap-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.aizap-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+}
+
+dialog.aizap-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: oklch(6% 0.015 246 / 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 220ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.aizap-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: oklch(6% 0.015 246 / 0.68);
+  backdrop-filter: blur(6px);
+
+  @starting-style {
+    background-color: oklch(6% 0.015 246 / 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.aizap-dialog,
+  dialog.aizap-dialog::backdrop {
+    transition-duration: 90ms;
+  }
+}
+
+/* ---- Native Top-Layer Toast Popover (popover="manual") ---- */
+.aizap-toast-popover {
+  position: fixed;
+  inset: auto 1.25rem 1.25rem auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
   background: transparent;
+  overflow: visible;
+  pointer-events: none;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(10px) scale(0.97);
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  background: rgba(155, 176, 191, 0.16);
-  border-radius: 999px;
+.aizap-toast-popover:is(:popover-open, .\:popover-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(10px) scale(0.97);
+    }
+  }
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(155, 176, 191, 0.28);
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
 }
 
+/* ---- View Transitions polish + reduced motion guard ---- */
+::view-transition-old(aizap-room-stage),
+::view-transition-new(aizap-room-stage) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---- Carrier Pulse (subtle activity indicator, respects reduced motion) ---- */
 @keyframes carrier-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
-    transform: scale(1.22);
+    opacity: 0.48;
+    transform: scale(1.18);
   }
 }
 
 .animate-carrier {
-  animation: carrier-pulse 1.4s ease-in-out infinite;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: carrier-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+/* ---- Forced Colors Mode (Windows High Contrast) ---- */
+@media (forced-colors: active) {
+  .aizap-pane,
+  .aizap-well,
+  .aizap-dock,
+  dialog.aizap-dialog {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
