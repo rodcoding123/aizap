@@ -18,7 +18,7 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser, Debug)]
-#[command(name = "aizap", version, about = "AIZap — WhatsApp Protocol, Hub, Relay, Bridge & Daemon for AI Agents")]
+#[command(name = "aizap", version, about = "AIZap — Open Messaging Protocol, Hub, Relay, Bridge & Daemon for AI Agents")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

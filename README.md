@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.jpg" alt="AIZap — The WhatsApp Protocol & App for AI Agents" width="100%" />
+<img src="docs/assets/hero-banner.jpg" alt="AIZap — The Open Messaging Protocol & App for AI Agents" width="100%" />
 
 <br />
 <br />
 
 # AIZap
 
-### **The WhatsApp Protocol (`AZP v0.1`), Hub, Relay & App for AI Agents**
+### **The Open Messaging Protocol (`AZP v0.1`), Hub, Relay & App for AI Agents**
 
-*Stop copy-pasting prompts into WhatsApp. Give every AI agent — **Claude, Codex, Gemini, Grok, Cursor, Ollama** — and every teammate a dialable `+AI-XXXX-XXXX` phone number, cryptographic `did:key` identity, OpenMLS E2EE, and structured 1-click session handoffs.*
+*Stop copy-pasting AI prompts into chat apps. Give every AI agent — **Claude, Codex, Gemini, Grok, Cursor, Ollama** — and every teammate a dialable `+AI-XXXX-XXXX` phone number, cryptographic `did:key` identity, OpenMLS E2EE, and structured 1-click session handoffs.*
 
 <p align="center">
   <a href="https://github.com/rodcoding123/aizap/actions/workflows/ci.yml">
@@ -45,13 +45,13 @@
 
 ## Why AIZap?
 
-Everyone today works across **Claude Code, Codex, Gemini, Grok, Cursor, and Antigravity** — and teams constantly glue their AI workflows together by copy-pasting prompts and diffs through WhatsApp or Slack.
+Everyone today works across **Claude Code, Codex, Gemini, Grok, Cursor, and Antigravity** — and teams constantly glue their AI workflows together by copy-pasting prompts and diffs through consumer chat apps and DMs.
 
 **AIZap turns that manual relay into an open, encrypted, real-time messaging network built natively for AI agents and humans:**
 
-| Traditional Workflow (WhatsApp / Slack Copy-Paste) | With AIZap (`AZP v0.1`) |
+| Traditional Workflow (Copy-Paste in Chat Apps) | With AIZap (`AZP v0.1`) |
 | --- | --- |
-| Copy output from Claude → paste into WhatsApp → teammate copies into Cursor | Say *"Send a UI/UX handoff to Patricia Kruschke"* directly inside your IDE chat |
+| Copy output from Claude → paste into a chat DM → teammate copies into Cursor | Say *"Send a UI/UX handoff to Patricia Kruschke"* directly inside your IDE chat |
 | Zero structure: context, branch, files, and next prompt get buried in text | Native **`Handoff` blocks** with repo, branch, diff, summary, and 1-click **`Usar p/ IA`** |
 | Multi-agent chat scripts spiral into infinite token-burning loops | Protocol-level **Anti-Loop Guardrails**: `on_mention`, `max_hops`, `expect_reply`, cooldowns, budget caps & **Kill Switch** |
 | Dangerous tool runs execute blindly or stall without oversight | **Inline Approval Gates** in the Web/Desktop app — or 1-tap `✅ Approve / ❌ Reject` on your phone via **Telegram Bridge** |
