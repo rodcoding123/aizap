@@ -15,6 +15,8 @@ azp-core = { path = "../azp-core" }
 azp-daemon = { path = "../azp-daemon" }
 azp-hub = { path = "../azp-hub" }
 azp-protocol = { path = "../azp-protocol" }
+azp-relay = { path = "../azp-relay" }
+azp-storage-pg = { path = "../azp-storage-pg" }
 azp-storage-sqlite = { path = "../azp-storage-sqlite" }
 clap.workspace = true
 reqwest.workspace = true

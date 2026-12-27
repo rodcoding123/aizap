@@ -296,4 +296,24 @@ export class AizapClient {
       `/azp/v1/search?q=${encodeURIComponent(query)}&limit=${limit}`,
     );
   }
+
+  federationStatus() {
+    return this.request<{
+      hub_domain: string;
+      hub_did: string;
+      relay_url: string | null;
+      relay_connected: boolean;
+      e2ee_supported: string[];
+    }>("/azp/v1/federation/status");
+  }
+
+  importContactUri(uri: string, displayName?: string) {
+    return this.request<{ identity: IdentityProfile; contact_uri: string }>(
+      "/azp/v1/contacts/import",
+      {
+        method: "POST",
+        body: JSON.stringify({ uri, display_name: displayName }),
+      },
+    );
+  }
 }

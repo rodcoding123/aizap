@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AzpEnvelope, Chat, IdentityProfile, PresenceState } from "@aizap/protocol";
-import { Copy, Check, Pause, Play, Pin, Shield, Sliders, X } from "lucide-react";
+import { Copy, Check, Pause, Play, Pin, QrCode, Shield, Sliders, X } from "lucide-react";
 import { ProviderAvatar, presenceColor } from "./ProviderAvatar";
 
 export function InspectorPanel({
@@ -13,6 +13,7 @@ export function InspectorPanel({
   onTogglePause,
   onExtendHops,
   onToggleTriggerMode,
+  onOpenQr,
 }: {
   chat: Chat;
   identitiesByAid: Record<string, IdentityProfile>;
@@ -23,6 +24,7 @@ export function InspectorPanel({
   onTogglePause: () => Promise<void>;
   onExtendHops: () => Promise<void>;
   onToggleTriggerMode: () => Promise<void>;
+  onOpenQr: (profile: IdentityProfile) => void;
 }) {
   const [pinnedDraft, setPinnedDraft] = useState(chat.pinned_context ?? "");
   const [copiedAid, setCopiedAid] = useState<string | null>(null);
@@ -186,18 +188,28 @@ export function InspectorPanel({
                     </div>
                   </div>
                   {p && (
-                    <button
-                      type="button"
-                      title="Copiar Contact URI (aizap://contact/...)"
-                      onClick={() => copyUri(p)}
-                      className="rounded-md border border-white/8 p-1.5 text-[#687f90] hover:border-white/20 hover:text-[#e8eff4]"
-                    >
-                      {copiedAid === p.aid ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        title="Abrir QR Code +AI"
+                        onClick={() => onOpenQr(p)}
+                        className="rounded-md border border-white/8 p-1.5 text-[#687f90] hover:border-emerald-400/40 hover:text-emerald-300"
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Copiar Contact URI (aizap://contact/...)"
+                        onClick={() => copyUri(p)}
+                        className="rounded-md border border-white/8 p-1.5 text-[#687f90] hover:border-white/20 hover:text-[#e8eff4]"
+                      >
+                        {copiedAid === p.aid ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
                   )}
                 </div>
               );

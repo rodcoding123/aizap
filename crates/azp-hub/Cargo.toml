@@ -9,14 +9,20 @@ anyhow.workspace = true
 axum.workspace = true
 azp-core = { path = "../azp-core" }
 azp-protocol = { path = "../azp-protocol" }
+azp-relay = { path = "../azp-relay" }
 azp-storage-sqlite = { path = "../azp-storage-sqlite" }
 base64.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 ulid.workspace = true
+
+[dev-dependencies]
+azp-crypto-mls = { path = "../azp-crypto-mls" }

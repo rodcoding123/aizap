@@ -3,6 +3,7 @@ import { AizapClient, AizapStore } from "@aizap/client-core";
 import type { ApprovalRecord, IdentityProfile } from "@aizap/protocol";
 import {
   Bot,
+  Globe,
   Hash,
   MessageSquare,
   Pause,
@@ -22,10 +23,20 @@ import { InspectorPanel } from "./components/InspectorPanel";
 import { MessageBubble } from "./components/MessageBubble";
 import { NewAgentModal, NewGroupModal } from "./components/Modals";
 import { ProviderAvatar, presenceColor } from "./components/ProviderAvatar";
+import { FederationStatusInfo, QrContactModal } from "./components/QrContactModal";
 
-const DEFAULT_HUB_URL =
-  import.meta.env.VITE_AIZAP_HUB_URL ||
-  (typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:4242");
+const DEFAULT_HUB_URL = (() => {
+  if (import.meta.env.VITE_AIZAP_HUB_URL) return import.meta.env.VITE_AIZAP_HUB_URL;
+  if (typeof window === "undefined") return "http://127.0.0.1:4242";
+  if (
+    window.location.protocol === "tauri:" ||
+    window.location.hostname === "tauri.localhost" ||
+    window.location.port === "5173"
+  ) {
+    return "http://127.0.0.1:4242";
+  }
+  return window.location.origin;
+})();
 
 const SELF_AID = "you@local.aizap";
 
@@ -53,6 +64,12 @@ export function App() {
   const [showInspector, setShowInspector] = useState(true);
   const [showNewAgent, setShowNewAgent] = useState(false);
   const [showNewGroup, setShowNewGroup] = useState(false);
+  const [qrModal, setQrModal] = useState<{ open: boolean; mode: "card" | "import"; contact: IdentityProfile | null }>({
+    open: false,
+    mode: "card",
+    contact: null,
+  });
+  const [federation, setFederation] = useState<FederationStatusInfo | null>(null);
   const [sending, setSending] = useState(false);
   const [hubError, setHubError] = useState<string | null>(null);
   const feedBottomRef = useRef<HTMLDivElement | null>(null);
@@ -60,7 +77,14 @@ export function App() {
   useEffect(() => {
     store
       .start()
-      .then(() => setHubError(null))
+      .then(async () => {
+        setHubError(null);
+        try {
+          setFederation(await store.client.federationStatus());
+        } catch {
+          // ignore if older hub
+        }
+      })
       .catch((err) => setHubError(err instanceof Error ? err.message : String(err)));
     return () => store.stop();
   }, [store]);
@@ -235,6 +259,20 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              title="Federação / QR Code / Importar Contato Remoto"
+              onClick={() =>
+                setQrModal({
+                  open: true,
+                  mode: "card",
+                  contact: identitiesByAid[SELF_AID] ?? snap.identities[0] ?? null,
+                })
+              }
+              className="rounded-lg border border-white/8 p-1.5 text-[#9bb0bf] hover:border-emerald-400/40 hover:text-emerald-300"
+            >
+              <Globe className="h-4 w-4" />
+            </button>
             <button
               type="button"
               title="Novo Agente (+AI)"
@@ -697,10 +735,22 @@ export function App() {
             });
             await store.refreshAll();
           }}
+          onOpenQr={(profile) => setQrModal({ open: true, mode: "card", contact: profile })}
         />
       )}
 
       {/* MODALS */}
+      <QrContactModal
+        open={qrModal.open}
+        initialMode={qrModal.mode}
+        contact={qrModal.contact}
+        federation={federation}
+        onClose={() => setQrModal((prev) => ({ ...prev, open: false }))}
+        onImportUri={async (uri, displayName) => {
+          await store.client.importContactUri(uri, displayName);
+          await store.refreshAll();
+        }}
+      />
       <NewAgentModal
         open={showNewAgent}
         onClose={() => setShowNewAgent(false)}

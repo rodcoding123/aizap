@@ -1,0 +1,22 @@
+[package]
+name = "azp-crypto-mls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+azp-protocol = { path = "../azp-protocol" }
+base64.workspace = true
+chacha20poly1305.workspace = true
+hkdf.workspace = true
+openmls.workspace = true
+openmls_basic_credential.workspace = true
+openmls_rust_crypto.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tls_codec.workspace = true
+x25519-dalek.workspace = true

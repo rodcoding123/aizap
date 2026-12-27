@@ -1,3 +1,5 @@
+pub mod federation;
+
 use anyhow::Result;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Query, State};
@@ -14,7 +16,10 @@ use azp_protocol::{
     EventType, IdentityKeys, IdentityKind, IdentityProfile, PermissionMode, PhoneNumber,
     PresenceStatus, RuntimeConfig, WakePolicy, WsClientFrame, WsServerFrame, AZP_VERSION,
 };
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use chrono::Utc;
+use federation::{deliver_federated_envelope, FederationHandle};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -34,6 +39,7 @@ pub struct HubState {
     pub hub_keypair: Arc<AgentKeypair>,
     pub managed_keys: Arc<RwLock<HashMap<String, AgentKeypair>>>,
     pub keys_file: Option<PathBuf>,
+    pub federation: FederationHandle,
 }
 
 impl HubState {
@@ -67,6 +73,7 @@ impl HubState {
             hub_keypair: Arc::new(hub_keypair),
             managed_keys: Arc::new(RwLock::new(loaded)),
             keys_file,
+            federation: FederationHandle::new(),
         };
         state.persist_keys().await?;
         Ok(state)
@@ -303,6 +310,9 @@ pub fn build_app(state: HubState, web_dir: Option<PathBuf>) -> Router {
         .route("/azp/v1/search", get(search_messages))
         .route("/azp/v1/blobs", post(upload_blob))
         .route("/azp/v1/blobs/{blob_id}", get(download_blob))
+        .route("/azp/v1/federation/deliver", post(federation_deliver))
+        .route("/azp/v1/federation/status", get(federation_status))
+        .route("/azp/v1/contacts/import", post(import_contact_uri))
         .route("/azp/v1/ws", get(ws_upgrade))
         .with_state(state)
         .layer(cors);
@@ -356,11 +366,104 @@ async fn well_known(State(state): State<HubState>) -> Json<Value> {
             "ws": "/azp/v1/ws",
             "envelopes": "/azp/v1/envelopes",
             "identities": "/azp/v1/identities",
-            "phone": "/azp/v1/phone/{phone}"
+            "phone": "/azp/v1/phone/{phone}",
+            "federation_deliver": "/azp/v1/federation/deliver"
         },
-        "e2ee_supported": ["ed25519-jcs"],
-        "e2ee_planned": ["mls-v1", "x25519-sealed"]
+        "e2ee_supported": ["ed25519-jcs", "mls-v1", "x25519-sealed"]
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct FederationDeliverReq {
+    #[allow(dead_code)]
+    #[serde(default)]
+    source_domain: Option<String>,
+    envelope: AzpEnvelope,
+}
+
+async fn federation_deliver(
+    State(state): State<HubState>,
+    Json(req): Json<FederationDeliverReq>,
+) -> Result<Json<Value>, ApiError> {
+    let outcome = deliver_federated_envelope(&state, req.envelope)
+        .await
+        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    Ok(Json(serde_json::to_value(outcome).map_err(ApiError::internal)?))
+}
+
+async fn federation_status(State(state): State<HubState>) -> Json<Value> {
+    Json(json!({
+        "hub_domain": state.router.hub_domain(),
+        "hub_did": state.hub_keypair.did().as_str(),
+        "relay_url": state.federation.relay_url().await,
+        "relay_connected": state.federation.is_relay_connected().await,
+        "e2ee_supported": ["ed25519-jcs", "mls-v1", "x25519-sealed"]
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+struct ImportContactReq {
+    uri: String,
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+async fn import_contact_uri(
+    State(state): State<HubState>,
+    Json(req): Json<ImportContactReq>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let parsed = ContactUri::parse(&req.uri).map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let pk_b64 = parsed
+        .did
+        .to_ed25519_pubkey()
+        .map(|b| URL_SAFE_NO_PAD.encode(b))
+        .unwrap_or_default();
+    let profile = IdentityProfile {
+        did: parsed.did.clone(),
+        aid: parsed.aid.clone(),
+        phone: parsed.phone.clone(),
+        display_name: req
+            .display_name
+            .unwrap_or_else(|| format!("{} ({})", parsed.aid.handle(), parsed.aid.domain())),
+        avatar_url: None,
+        kind: IdentityKind::Agent,
+        provider: Some("federated".into()),
+        model: None,
+        runtime: Some(RuntimeConfig {
+            adapter: AdapterKind::Webhook,
+            command: None,
+            args: Vec::new(),
+            workspace: None,
+            system_prompt: None,
+            endpoint: None,
+            permission_mode: PermissionMode::AskInChat,
+            extra: None,
+        }),
+        capabilities: vec!["federated".into(), "e2ee-mls".into()],
+        wake_policy: WakePolicy::default(),
+        keys: IdentityKeys {
+            signing_ed25519: pk_b64,
+            mls_key_package_b64: None,
+        },
+    };
+    state
+        .router
+        .storage()
+        .upsert_identity(&profile)
+        .await
+        .map_err(ApiError::internal)?;
+    let _ = state
+        .router
+        .update_presence(
+            profile.aid.as_str(),
+            PresenceStatus::Standby,
+            Some(format!("Federado @ {}", parsed.aid.domain())),
+        )
+        .await;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "identity": profile, "contact_uri": parsed.to_uri() })),
+    ))
 }
 
 async fn list_identities(State(state): State<HubState>) -> Result<Json<Value>, ApiError> {

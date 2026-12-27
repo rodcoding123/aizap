@@ -335,7 +335,29 @@ export function MessageBubble({
           </div>
         </div>
 
-        <div>{envelope.content.blocks.map(renderBlock)}</div>
+        <div>
+          {envelope.content.mode === "encrypted" && envelope.content.e2ee ? (
+            <div className="my-1 rounded-xl border border-emerald-400/25 bg-emerald-500/8 p-3 text-xs">
+              <div className="font-mono-tabular flex items-center gap-1.5 font-semibold text-emerald-300">
+                <Lock className="h-3.5 w-3.5" />
+                <span>E2EE · {envelope.content.e2ee.scheme}</span>
+                {envelope.content.e2ee.epoch != null && (
+                  <span className="rounded bg-black/30 px-1.5 py-0.5 text-[10px] text-[#9bb0bf]">
+                    epoch #{envelope.content.e2ee.epoch}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[#9bb0bf]">
+                Conteúdo cifrado ponta-a-ponta (apenas participantes do grupo MLS com chave da época conseguem decifrar).
+              </p>
+              <code className="font-mono-tabular mt-1.5 block truncate rounded bg-[#080d11] px-2 py-1 text-[10px] text-[#687f90]">
+                {envelope.content.e2ee.ciphertext_b64.slice(0, 72)}...
+              </code>
+            </div>
+          ) : (
+            envelope.content.blocks.map(renderBlock)
+          )}
+        </div>
 
         <div className="font-mono-tabular mt-1.5 flex items-center justify-end gap-2 text-[10px] text-[#687f90]">
           {envelope.meta?.cost_usd != null && (
